@@ -1,0 +1,2743 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NIDAR "AirMouse" Prototype — Interactive 3D CAD Viewer</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Three.js r128 & OrbitControls from CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at 50% 35%, #f5f2ea 0%, #e4e0d5 70%, #d7d2c4 100%);
+      user-select: none;
+    }
+    .font-mono-tech {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    }
+    #viewport {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      outline: none;
+    }
+    .glass-panel {
+      background: rgba(255, 253, 248, 0.82);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(15, 23, 42, 0.09);
+      box-shadow: 0 10px 30px -10px rgba(15, 23, 42, 0.14);
+    }
+    .btn-studio {
+      transition: transform 0.14s ease, background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+    }
+    .btn-studio:active {
+      transform: scale(0.96);
+    }
+  </style>
+</head>
+<body class="text-slate-800 antialiased">
+
+  <!-- 3D WebGL Viewport Container -->
+  <div id="viewport"></div>
+
+  <!-- Exploded View Labels & Thin Pointer Lines Overlay (CAD Studio Mode) -->
+  <div id="explodeOverlay" class="fixed inset-0 z-10 pointer-events-none overflow-hidden opacity-0 transition-opacity duration-150">
+    <svg id="explodeLinesSvg" class="absolute inset-0 w-full h-full"></svg>
+    <div id="explodeLabelsContainer" class="absolute inset-0"></div>
+  </div>
+
+  <!-- Top-Left Premium Project Showcase & Mission Launcher -->
+  <header id="cadHeader" class="fixed top-3 left-3 sm:top-5 sm:left-5 z-20 pointer-events-auto w-[calc(100vw-1.5rem)] max-w-[348px] max-h-[calc(100vh-6.5rem)] overflow-y-auto">
+    <div class="glass-panel rounded-2xl p-3.5 sm:p-4 space-y-3">
+      <!-- Project Title & Description -->
+      <div class="flex items-start justify-between gap-2">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-orange-500 shadow-sm shrink-0"></span>
+            <h1 class="text-sm sm:text-[15px] font-bold tracking-tight text-slate-900 truncate">NIDAR &ldquo;AirMouse&rdquo; Prototype</h1>
+          </div>
+          <p class="text-[11px] leading-relaxed text-slate-600 mt-1">
+            Biomorphic hybrid indoor search-and-rescue drone featuring four ducted propellers, a 360&deg; RPLIDAR tower, a front optical camera, and articulated legs.
+          </p>
+        </div>
+        <button id="btnToggleShowcase" onclick="toggleShowcasePanel()" class="btn-studio shrink-0 p-1.5 rounded-lg text-slate-500 hover:bg-slate-900/10 hover:text-slate-800" title="Collapse or expand showcase details" aria-label="Toggle Showcase Details">
+          <svg id="showcaseChevron" class="w-4 h-4 transition-transform duration-200" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+        </button>
+      </div>
+
+      <!-- Collapsible Showcase Content (Facts, Visual Finishes, Scenario Presets) -->
+      <div id="showcaseDetails" class="space-y-3">
+        <!-- Four Mission Facts (Clearly Distinguishing Competition Reqs vs Team Spec / Status) -->
+        <div class="space-y-1.5 pt-2 border-t border-slate-900/10">
+          <div class="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+            <span>Mission &amp; Design Facts</span>
+            <span class="font-mono-tech text-[9px] text-slate-400">REQ vs SPEC</span>
+          </div>
+          <div class="grid grid-cols-1 gap-1.5 text-[10.5px] leading-snug">
+            <div class="rounded-xl bg-slate-900/[0.04] px-2.5 py-1.5 border border-slate-900/5">
+              <div class="flex items-center justify-between gap-1 mb-0.5">
+                <span class="font-semibold text-slate-900">1. GPS-Denied Indoor Transit</span>
+                <span class="px-1.5 py-0.5 rounded bg-blue-600/10 text-blue-700 text-[9px] font-mono-tech font-semibold shrink-0">COMPETITION REQ</span>
+              </div>
+              <p class="text-slate-600">Operate indoors without GNSS/GPS, entering and exiting through the same portal within 30 minutes.</p>
+            </div>
+            <div class="rounded-xl bg-slate-900/[0.04] px-2.5 py-1.5 border border-slate-900/5">
+              <div class="flex items-center justify-between gap-1 mb-0.5">
+                <span class="font-semibold text-slate-900">2. Live Mapping &amp; Survivor Tagging</span>
+                <span class="px-1.5 py-0.5 rounded bg-blue-600/10 text-blue-700 text-[9px] font-mono-tech font-semibold shrink-0">COMPETITION REQ</span>
+              </div>
+              <p class="text-slate-600">Generate a 2D indoor map, stream live onboard video, and tag up to 6 survivors by grid location.</p>
+            </div>
+            <div class="rounded-xl bg-slate-900/[0.04] px-2.5 py-1.5 border border-slate-900/5">
+              <div class="flex items-center justify-between gap-1 mb-0.5">
+                <span class="font-semibold text-slate-900">3. Airframe &amp; Sensor Suite</span>
+                <span class="px-1.5 py-0.5 rounded bg-slate-900/10 text-slate-700 text-[9px] font-mono-tech font-semibold shrink-0">TEAM SPEC</span>
+              </div>
+              <p class="text-slate-600">520 &times; 520 &times; 310 mm (+X Right, +Y Up, +Z Fwd) with 4 ducted rotors, 360&deg; RPLIDAR, and nose camera.</p>
+            </div>
+            <div class="rounded-xl bg-amber-500/10 px-2.5 py-1.5 border border-amber-500/20">
+              <div class="flex items-center justify-between gap-1 mb-0.5">
+                <span class="font-semibold text-amber-950">4. Verification Scope</span>
+                <span class="px-1.5 py-0.5 rounded bg-amber-600/15 text-amber-800 text-[9px] font-mono-tech font-semibold shrink-0">TEAM RESULTS</span>
+              </div>
+              <p class="text-amber-900">No real-world flight or autonomy results are claimed here; this app shows the CAD model and visual mission preview.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Five Selectable Frame Colors (Visual Options Only) -->
+        <div class="space-y-1.5 pt-2 border-t border-slate-900/10">
+          <div class="flex items-center justify-between text-[10px]">
+            <span class="font-semibold uppercase tracking-wider text-slate-500">Frame Color (Visual)</span>
+            <span id="frameColorLabel" class="font-mono-tech text-slate-700 font-semibold">Bone Composite</span>
+          </div>
+          <div class="flex items-center gap-2" role="group" aria-label="Frame Color Options">
+            <button id="swatch-bone" onclick="setFrameFinish('bone')" class="btn-studio w-7 h-7 rounded-full border-2 border-slate-900 ring-2 ring-orange-500/50 shadow-sm" style="background:#eae6dc;" title="Bone Composite (Spec Default)" aria-label="Bone Composite"></button>
+            <button id="swatch-slate" onclick="setFrameFinish('slate')" class="btn-studio w-7 h-7 rounded-full border border-slate-900/20 shadow-sm" style="background:#475569;" title="Matte Slate" aria-label="Matte Slate"></button>
+            <button id="swatch-rescue" onclick="setFrameFinish('rescue')" class="btn-studio w-7 h-7 rounded-full border border-slate-900/20 shadow-sm" style="background:#ea580c;" title="Rescue Orange" aria-label="Rescue Orange"></button>
+            <button id="swatch-olive" onclick="setFrameFinish('olive')" class="btn-studio w-7 h-7 rounded-full border border-slate-900/20 shadow-sm" style="background:#5c6b57;" title="Tactical Olive" aria-label="Tactical Olive"></button>
+            <button id="swatch-alpine" onclick="setFrameFinish('alpine')" class="btn-studio w-7 h-7 rounded-full border border-slate-900/20 shadow-sm" style="background:#2563eb;" title="Alpine Blue" aria-label="Alpine Blue"></button>
+          </div>
+        </div>
+
+        <!-- Three Demo Presets (Scenario Only — Hardware & Rules Unchanged) -->
+        <div class="space-y-1.5 pt-2 border-t border-slate-900/10">
+          <div class="flex items-center justify-between text-[10px]">
+            <span class="font-semibold uppercase tracking-wider text-slate-500">Demo Scenario Preset</span>
+            <span class="font-mono-tech text-[9px] text-slate-400">SAME HARDWARE</span>
+          </div>
+          <div class="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-900/5" role="group" aria-label="Demo Scenario Presets">
+            <button id="preset-navigation" onclick="setMissionPreset('navigation')" class="btn-studio px-2 py-1.5 rounded-lg text-[10.5px] font-semibold text-slate-700 hover:bg-slate-900/10">
+              Navigation
+            </button>
+            <button id="preset-mapping" onclick="setMissionPreset('mapping')" class="btn-studio px-2 py-1.5 rounded-lg text-[10.5px] font-semibold text-slate-700 hover:bg-slate-900/10">
+              Mapping
+            </button>
+            <button id="preset-sar" onclick="setMissionPreset('sar')" class="btn-studio px-2 py-1.5 rounded-lg text-[10.5px] font-semibold bg-slate-900 text-white shadow-sm">
+              Search &amp; Rescue
+            </button>
+          </div>
+          <p id="presetDesc" class="text-[10px] leading-snug text-slate-600">
+            Full indoor search across all 6 rooms with survivor tagging, live 2D SLAM map, and return via Portal A1.
+          </p>
+        </div>
+      </div>
+
+      <!-- Prominent Run Mission CTA + Studio Switcher -->
+      <div class="pt-1 flex items-center gap-2">
+        <button id="btnRunMission" onclick="runMissionFromButton()" class="btn-studio flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-700 hover:to-amber-700 text-white text-xs sm:text-[13px] font-bold tracking-tight shadow-md shadow-orange-600/25">
+          <svg class="w-4 h-4 fill-current shrink-0" viewBox="0 0 24 24"><path d="M8 5.14v14l11-7-11-7z"/></svg>
+          <span>Run Mission</span>
+        </button>
+        <button id="btnModeCAD" onclick="setAppMode('cad')" class="btn-studio px-3 py-2.5 rounded-xl text-xs font-semibold bg-slate-900 text-white shadow-sm shrink-0">
+          CAD Studio
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Top-Right Camera Presets & Scene Controls -->
+  <nav id="cadNav" class="fixed top-3 right-3 sm:top-5 sm:right-5 z-20 flex flex-col items-end gap-2 pointer-events-auto">
+    <!-- Camera View Buttons -->
+    <div id="cadCameraBar" class="glass-panel rounded-2xl p-1.5 flex items-center gap-1">
+      <button onclick="setCameraView('iso')" class="btn-studio px-2.5 py-1.5 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-900/10" title="Isometric View">Iso</button>
+      <button onclick="setCameraView('top')" class="btn-studio px-2.5 py-1.5 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-900/10" title="Top View">Top</button>
+      <button onclick="setCameraView('front')" class="btn-studio px-2.5 py-1.5 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-900/10" title="Front View">Front</button>
+      <button onclick="setCameraView('side')" class="btn-studio px-2.5 py-1.5 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-900/10" title="Side View">Side</button>
+    </div>
+
+    <!-- Display Mode Switcher (Showcase, Wireframe, X-Ray) -->
+    <div class="glass-panel rounded-2xl p-1.5 flex items-center gap-1" role="group" aria-label="Display Modes">
+      <button id="btnViewShowcase" onclick="setDisplayMode('showcase')" class="btn-studio px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-900 text-white shadow-sm" title="Full Shaded Showcase View">
+        Showcase
+      </button>
+      <button id="btnViewWireframe" onclick="setDisplayMode('wireframe')" class="btn-studio px-2.5 py-1.5 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-900/10" title="Thin Blue Wireframe View">
+        Wireframe
+      </button>
+      <button id="btnViewXray" onclick="setDisplayMode('xray')" class="btn-studio px-2.5 py-1.5 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-900/10" title="Translucent Shell &amp; Orange Internal Components">
+        X-Ray
+      </button>
+    </div>
+
+    <!-- Interactive Toggles -->
+    <div class="glass-panel rounded-2xl p-1.5 flex flex-wrap justify-end items-center gap-1">
+      <button id="btnExplode" onclick="toggleExplodedView()" class="btn-studio px-2.5 py-1.5 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-900/10" title="Toggle Exploded View (2s smooth animation)">
+        Exploded View
+      </button>
+      <button id="btnAutoRotate" onclick="toggleAutoRotate()" class="btn-studio px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-900 text-white" title="Toggle Idle Auto-Rotate">
+        Auto-Orbit
+      </button>
+      <button id="btnSpinProps" onclick="toggleSpinProps()" class="btn-studio px-2.5 py-1.5 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-900/10" title="Spin Propellers in Preview">
+        Props
+      </button>
+      <button id="btnSpecs" onclick="toggleSpecsDrawer()" class="btn-studio px-2.5 py-1.5 rounded-xl text-xs font-semibold text-orange-700 bg-orange-500/10 hover:bg-orange-500/20" title="Specifications &amp; Export Notes">
+        Info
+      </button>
+    </div>
+
+    <!-- Compact Color Legend for Active Display Mode -->
+    <div id="displayLegend" class="glass-panel rounded-xl px-2.5 py-1.5 text-[10px] text-slate-700 flex flex-wrap items-center justify-end gap-x-2.5 gap-y-1 max-w-[260px]">
+      <!-- Populated dynamically by updateDisplayLegend() -->
+    </div>
+  </nav>
+
+  <!-- NIDAR AirMouse Ground Control Station (GCS) Panel (Visible in Mission Mode) -->
+  <section id="missionGCS" class="hidden fixed left-3 bottom-20 sm:left-5 sm:top-36 sm:bottom-auto z-20 w-[calc(100vw-1.5rem)] sm:w-[348px] max-h-[58vh] sm:max-h-[calc(100vh-14.5rem)] overflow-y-auto glass-panel rounded-2xl p-3 space-y-2.5 pointer-events-auto">
+    <div class="flex items-center justify-between border-b border-slate-900/10 pb-2">
+      <div>
+        <h2 class="text-xs font-bold text-slate-900 tracking-tight">NIDAR AirMouse GCS</h2>
+        <p id="gcsPresetLabel" class="text-[10px] font-mono-tech text-slate-500">PRESET: SEARCH &amp; RESCUE • GPS-DENIED</p>
+      </div>
+      <span id="gcsPhaseBadge" class="px-2 py-0.5 rounded-full text-[10px] font-mono-tech font-semibold bg-slate-900 text-white">STAGING</span>
+    </div>
+
+    <!-- Autonomous Simulation Controls (Start, Pause, Reset — No Manual Flight) -->
+    <div class="flex items-center gap-1">
+      <button id="btnMissionStart" onclick="startMission()" class="btn-studio flex-1 px-2 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-[11px] font-semibold">
+        Start
+      </button>
+      <button id="btnMissionPause" onclick="pauseMission()" class="btn-studio flex-1 px-2 py-1.5 rounded-xl bg-slate-900/10 hover:bg-slate-900/20 text-slate-800 text-[11px] font-semibold">
+        Pause
+      </button>
+      <button onclick="resetMission()" class="btn-studio px-2 py-1.5 rounded-xl bg-slate-900/10 hover:bg-slate-900/20 text-slate-800 text-[11px] font-semibold" title="Reset Simulation">
+        Reset
+      </button>
+      <button id="btnMissionSpeed" onclick="cycleMissionSpeed()" class="btn-studio px-2 py-1.5 rounded-xl bg-slate-900/10 hover:bg-slate-900/20 text-slate-800 text-[11px] font-mono-tech font-semibold" title="Playback Speed">
+        2x
+      </button>
+      <button id="btnCamFollow" onclick="toggleMissionFollow()" class="btn-studio px-2 py-1.5 rounded-xl bg-slate-900 text-white text-[10px] font-semibold" title="Toggle Follow Camera">
+        Follow
+      </button>
+    </div>
+
+    <!-- Rulebook Telemetry Readout -->
+    <div class="grid grid-cols-3 gap-1.5 text-center">
+      <div class="rounded-xl bg-slate-900/5 px-2 py-1.5">
+        <div class="text-[9px] uppercase tracking-wider text-slate-500">Timer (30m)</div>
+        <div id="gcsTimer" class="text-xs font-mono-tech font-bold text-slate-900">00:00</div>
+      </div>
+      <div class="rounded-xl bg-slate-900/5 px-2 py-1.5">
+        <div class="text-[9px] uppercase tracking-wider text-slate-500">Survivors</div>
+        <div id="gcsSurvivors" class="text-xs font-mono-tech font-bold text-orange-600">0 / 6</div>
+      </div>
+      <div class="rounded-xl bg-slate-900/5 px-2 py-1.5">
+        <div class="text-[9px] uppercase tracking-wider text-slate-500">GNSS / GPS</div>
+        <div class="text-xs font-mono-tech font-bold text-rose-600">DENIED</div>
+      </div>
+    </div>
+
+    <!-- Current Drone Position Readout -->
+    <div class="rounded-xl bg-slate-900/5 px-2.5 py-1.5 flex items-center justify-between text-[10px] font-mono-tech">
+      <span class="text-slate-500">POS (m)</span>
+      <span id="gcsPosition" class="font-semibold text-slate-800">X:-4.50  Y:0.00  Z:6.60</span>
+    </div>
+
+    <!-- Live 2D SLAM / Occupancy Map (Generated from Simulated 360° RPLIDAR) -->
+    <div class="space-y-1">
+      <div class="flex items-center justify-between text-[10px] font-semibold text-slate-700">
+        <span>Generated 2D Map &amp; Route</span>
+        <span id="gcsGridCell" class="font-mono-tech text-slate-500">GRID: LAUNCH</span>
+      </div>
+      <div class="rounded-xl overflow-hidden border border-slate-900/15 bg-slate-950 relative">
+        <canvas id="slamMapCanvas" width="240" height="240" class="w-full h-auto block"></canvas>
+      </div>
+    </div>
+
+    <!-- Live Onboard Front Optical Camera Feed -->
+    <div class="space-y-1">
+      <div class="flex items-center justify-between text-[10px] font-semibold text-slate-700">
+        <span>Onboard Front Camera Feed</span>
+        <span class="font-mono-tech text-emerald-600">LIVE</span>
+      </div>
+      <div class="rounded-xl overflow-hidden border border-slate-900/15 bg-slate-950 relative">
+        <canvas id="onboardCamCanvas" width="240" height="140" class="w-full h-auto block"></canvas>
+      </div>
+    </div>
+
+    <!-- Tagged Survivor Coordinates Log -->
+    <div class="space-y-1">
+      <div class="text-[10px] font-semibold text-slate-700">Tagged Survivor Locations</div>
+      <div id="gcsSurvivorLog" class="flex flex-wrap gap-1 text-[10px] font-mono-tech text-slate-500">
+        <span>None detected yet</span>
+      </div>
+    </div>
+
+    <!-- Explicit Visual Simulation Disclaimer -->
+    <p class="text-[10px] leading-snug text-amber-900 bg-amber-500/10 border border-amber-500/20 rounded-xl p-2">
+      <strong>Visual Simulation Only:</strong> This browser preview illustrates NIDAR AirMouse indoor mission behavior and is <strong>not</strong> proof of real-world autonomy, SLAM accuracy, or flight performance.
+    </p>
+  </section>
+
+  <!-- Specifications & Export Notes Drawer -->
+  <aside id="specsDrawer" class="hidden fixed top-24 right-3 sm:top-28 sm:right-5 z-30 w-[calc(100vw-1.5rem)] max-w-sm glass-panel rounded-2xl p-4 text-xs text-slate-700 space-y-3 pointer-events-auto max-h-[65vh] overflow-y-auto">
+    <div class="flex items-center justify-between border-b border-slate-900/10 pb-2">
+      <h2 class="font-bold text-slate-900 text-sm">Engineering &amp; Export Notes</h2>
+      <button onclick="toggleSpecsDrawer()" class="p-1 rounded-lg hover:bg-slate-900/10 text-slate-500" aria-label="Close Info">&times;</button>
+    </div>
+    <div class="space-y-1.5">
+      <p class="font-semibold text-slate-900">Dimensions &amp; Coordinate Frame</p>
+      <ul class="list-disc pl-4 space-y-1 text-slate-600">
+        <li>Units: <span class="font-mono-tech text-slate-800">millimeters (mm)</span></li>
+        <li>Envelope: <span class="font-mono-tech text-slate-800">520 &times; 520 &times; 310 mm</span> (feet at Y = 0 mm)</li>
+        <li>Axes: <span class="font-mono-tech text-slate-800">+X</span> Right, <span class="font-mono-tech text-slate-800">+Y</span> Up, <span class="font-mono-tech text-slate-800">+Z</span> Nose Forward</li>
+      </ul>
+    </div>
+    <div class="space-y-1.5">
+      <p class="font-semibold text-slate-900">NIDAR AirMouse Rulebook Alignment</p>
+      <ul class="list-disc pl-4 space-y-1 text-slate-600">
+        <li><strong>Mission:</strong> Autonomous GPS-denied indoor entry, corridor/room navigation, live 2D mapping, tagging of up to 6 survivors by grid box, live onboard camera feed, and exit through the same entry point within 30 min.</li>
+        <li><strong>Hardware Integrity:</strong> Uses only the team-specified 360&deg; RPLIDAR, front optical camera, ducted propeller guards, carapace, and biomorphic legs.</li>
+        <li><strong>Disclaimer:</strong> Browser simulation is for mission concept visualization only and does not validate physical flight performance.</li>
+      </ul>
+    </div>
+    <div class="space-y-1.5">
+      <p class="font-semibold text-slate-900">Export Format Details &amp; Limitations</p>
+      <ul class="list-disc pl-4 space-y-1 text-slate-600">
+        <li><strong>Vehicle Only:</strong> Studio floor, mission arena, LIDAR rays, shadows, and lights are strictly excluded from all exports.</li>
+        <li><strong>Binary STL:</strong> Closed manifold mesh with consistent outward-facing normals for 3D slicing. Standard STL does not store colors or part names.</li>
+        <li><strong>STEP AP214:</strong> Valid ISO 10303-21 assembly preserving separate named solids and per-part RGB colors. Because a single-file browser app cannot run the native C++ Open CASCADE kernel, geometry is exported as planar <span class="font-mono-tech">FACETED_BREP</span> solids rather than editable NURBS surfaces.</li>
+      </ul>
+    </div>
+  </aside>
+
+  <!-- Bottom Action Bar: Downloads & Status Toast -->
+  <footer id="cadFooter" class="fixed bottom-3 sm:bottom-5 left-1/2 -translate-x-1/2 z-20 w-[calc(100vw-1.5rem)] max-w-xl flex flex-col items-center gap-2 pointer-events-none">
+    <!-- Non-blocking Status Toast -->
+    <div id="statusToast" class="hidden glass-panel rounded-xl px-3.5 py-2 text-xs font-medium text-slate-800 shadow-lg pointer-events-auto"></div>
+
+    <div class="glass-panel rounded-2xl p-2 sm:px-3 sm:py-2.5 w-full flex flex-col sm:flex-row items-center justify-between gap-2 pointer-events-auto">
+      <div class="flex items-center gap-2 text-[11px] text-slate-600 px-1">
+        <span id="meshStats" class="font-mono-tech text-slate-700">Preparing CAD mesh...</span>
+      </div>
+      <div class="flex items-center gap-2 w-full sm:w-auto justify-center">
+        <button id="btnDownloadSTL" onclick="downloadSTL()" class="btn-studio flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shadow-sm">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3"/></svg>
+          <span>Download .STL</span>
+        </button>
+        <button id="btnDownloadSTEP" onclick="downloadSTEP()" class="btn-studio flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-semibold shadow-sm">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3"/></svg>
+          <span>Download .STEP</span>
+        </button>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    // =========================================================================
+    // GLOBAL STATE & SCENE REFERENCES
+    // =========================================================================
+    let isInitialized = false;
+    let scene = null;
+    let camera = null;
+    let renderer = null;
+    let controls = null;
+    let studioGroup = null;
+    let missionArenaGroup = null;
+    let vehicleGroup = null;
+    let onboardCamera = null;
+    let onboardRT = null;
+    let onboardPixels = null;
+    let propellerGroups = [];
+    let allVehicleMeshes = [];
+    let MATERIALS = {};
+
+    // Interactive Studio CAD state
+    let appMode = 'cad'; // 'cad' | 'mission'
+    let autoRotateEnabled = true;
+    let spinPropsEnabled = false;
+    let idleTimer = null;
+    let toastTimer = null;
+    let showcaseCollapsed = false;
+
+    // Five Selectable Visual Frame Finishes (Visual Options Only — Same CAD Geometry)
+    const FRAME_FINISHES = {
+      bone:   { name: 'Bone Composite', carapace: 0xeae6dc, trim: 0xc9c4b8, shroud: 0xe5e1d7, hex: '#eae6dc' },
+      slate:  { name: 'Matte Slate',    carapace: 0x475569, trim: 0x334155, shroud: 0x526072, hex: '#475569' },
+      rescue: { name: 'Rescue Orange',  carapace: 0xea580c, trim: 0xc2410c, shroud: 0xf97316, hex: '#ea580c' },
+      olive:  { name: 'Tactical Olive', carapace: 0x5c6b57, trim: 0x445040, shroud: 0x697864, hex: '#5c6b57' },
+      alpine: { name: 'Alpine Blue',    carapace: 0x2563eb, trim: 0x1d4ed8, shroud: 0x3b82f6, hex: '#2563eb' }
+    };
+    let activeFrameFinish = 'bone';
+
+    // Three Demo Scenario Presets (Changes Scenario Route Only — Same Hardware & NIDAR Rules)
+    const DEMO_PRESETS = {
+      navigation: {
+        label: 'NAVIGATION',
+        desc: 'Corridor transit scenario focusing on GPS-denied 90° turns, obstacle clearance, and return through Portal A1.'
+      },
+      mapping: {
+        label: 'MAPPING',
+        desc: 'Perimeter-first 360° RPLIDAR sweep maximizing 2D occupancy map coverage before returning through Portal A1.'
+      },
+      sar: {
+        label: 'SEARCH & RESCUE',
+        desc: 'Full indoor search across all 6 rooms with survivor tagging, live 2D SLAM map, and return via Portal A1.'
+      }
+    };
+    let activeMissionPreset = 'sar';
+
+    // Display Mode State (Showcase, Wireframe, X-Ray) with smooth cross-fade
+    const DISPLAY_FADE_MS = 320;
+    let displayMode = 'showcase'; // 'showcase' | 'wireframe' | 'xray'
+    let displayWeights = { showcase: 1, wireframe: 0, xray: 0 };
+    let displayStartWeights = { showcase: 1, wireframe: 0, xray: 0 };
+    let displayTargetWeights = { showcase: 1, wireframe: 0, xray: 0 };
+    let displayAnimStart = 0;
+    let displayAnimating = false;
+    let displayOuterEntries = [];    // [{ mat, baseColor }]
+    let displayInternalEntries = []; // [{ mat, baseColor }]
+    let wireframeLineMat = null;
+    let wireframeOverlays = [];      // THREE.LineSegments children (excluded from CAD exports)
+
+    // Exploded View Animation State (2.0-second smooth transition)
+    const EXPLODE_DURATION_MS = 2000;
+    let isExploded = false;
+    let explodeProgress = 0;
+    let explodeStartProgress = 0;
+    let explodeTargetProgress = 0;
+    let explodeAnimStart = 0;
+    let explodeAnimating = false;
+    let explodeParts = [];
+    let explodeLabelItems = [];
+
+    // NIDAR AirMouse Mission Simulation State (Excluded from CAD exports)
+    const ARENA_CELL = 1800; // 1.8 m grid cell in mm
+    const ARENA_GRID = 6;    // 6x6 indoor maze (10.8 m x 10.8 m)
+    const ARENA_HALF = (ARENA_CELL * ARENA_GRID) / 2; // 5400 mm
+    const ARENA_WALL_H = 2400; // 2.4 m indoor wall height in mm
+    const MISSION_MAX_SEC = 1800; // 30 minutes per NIDAR rulebook
+
+    let missionRunning = false;
+    let missionCompleted = false;
+    let missionSpeed = 2; // 1x, 2x, 4x
+    let missionFollowCam = true;
+    let missionElapsedSec = 0;
+    let missionWaypoints = [];
+    let missionSegmentIdx = 0;
+    let missionSegmentT = 0;
+    let missionLastTime = 0;
+    let missionWalls2D = [];     // [{x1,z1,x2,z2}] for fast 2D RPLIDAR raycasting
+    let missionSurvivors = [];   // 6 survivor objects in distinct rooms
+    let lidarRaysLine = null;
+    let missionTrailLine = null; // 3D explored route line inside the arena
+    let missionTrailPoints = []; // Recorded 3D positions for explored route
+    let lidarMapHits = [];       // Recorded 2D LIDAR hit points for live GCS map
+    let droneTrail2D = [];       // Recorded drone 2D path for live GCS map
+    let frameCounter = 0;
+
+    // =========================================================================
+    // MATERIALS & GEOMETRY HELPERS (VEHICLE ONLY)
+    // =========================================================================
+    function initMaterials() {
+      MATERIALS = {
+        carapace: new THREE.MeshStandardMaterial({
+          color: 0xeae6dc, // Warm off-white / bone composite shell
+          roughness: 0.42,
+          metalness: 0.08
+        }),
+        carapaceTrim: new THREE.MeshStandardMaterial({
+          color: 0xc9c4b8, // Recessed panel / seam tone
+          roughness: 0.55,
+          metalness: 0.12
+        }),
+        ductShroud: new THREE.MeshStandardMaterial({
+          color: 0xe5e1d7, // Ducted propeller ring shroud
+          roughness: 0.38,
+          metalness: 0.10
+        }),
+        darkCarbon: new THREE.MeshStandardMaterial({
+          color: 0x2b3036, // Matte carbon / truss / motor housing
+          roughness: 0.52,
+          metalness: 0.32
+        }),
+        copperJoint: new THREE.MeshStandardMaterial({
+          color: 0xd96b27, // Anodized copper-orange biomorphic leg joints
+          roughness: 0.30,
+          metalness: 0.62
+        }),
+        metalSilver: new THREE.MeshStandardMaterial({
+          color: 0x9aa3ad, // Fasteners, shafts, camera bezel
+          roughness: 0.28,
+          metalness: 0.78
+        }),
+        opticGlass: new THREE.MeshStandardMaterial({
+          color: 0x16212c, // RPLIDAR window & front camera lens
+          roughness: 0.12,
+          metalness: 0.85
+        }),
+        propeller: new THREE.MeshStandardMaterial({
+          color: 0x3b424a, // 3-blade rotor assemblies
+          roughness: 0.40,
+          metalness: 0.22
+        }),
+        pcbBoard: new THREE.MeshStandardMaterial({
+          color: 0x1f6f50, // Flight controller & power distribution PCBs
+          roughness: 0.45,
+          metalness: 0.25
+        }),
+        batteryPack: new THREE.MeshStandardMaterial({
+          color: 0x334155, // Central LiPo battery pack wrap
+          roughness: 0.50,
+          metalness: 0.15
+        })
+      };
+    }
+
+    /**
+     * Registers a modeled sub-assembly for the smooth Exploded View animation
+     * and optional pointer-line callout label.
+     */
+    function registerExplodePart(obj, offsetArr, label = null, anchorLocal = [0, 0, 0], labelBias = [0, 0]) {
+      explodeParts.push({
+        obj,
+        basePos: obj.position.clone(),
+        offset: new THREE.Vector3(offsetArr[0], offsetArr[1], offsetArr[2]),
+        label,
+        anchorLocal: new THREE.Vector3(anchorLocal[0], anchorLocal[1], anchorLocal[2]),
+        labelBias
+      });
+    }
+
+    /**
+     * Adds a named mesh part to a parent group inside vehicleGroup,
+     * enables shadows, and registers it for CAD export & mesh stats.
+     */
+    function addPart(parent, name, geometry, material, pos = [0, 0, 0], rot = [0, 0, 0], scale = [1, 1, 1]) {
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.name = name;
+      mesh.position.set(pos[0], pos[1], pos[2]);
+      mesh.rotation.set(rot[0], rot[1], rot[2]);
+      mesh.scale.set(scale[0], scale[1], scale[2]);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      parent.add(mesh);
+      allVehicleMeshes.push(mesh);
+      return mesh;
+    }
+
+    /**
+     * Adds a cylindrical strut between two 3D points p1 and p2 (in mm).
+     */
+    function addStrut(parent, name, p1, p2, radius, material, radialSegments = 10) {
+      const v1 = new THREE.Vector3(p1[0], p1[1], p1[2]);
+      const v2 = new THREE.Vector3(p2[0], p2[1], p2[2]);
+      const dir = new THREE.Vector3().subVectors(v2, v1);
+      const len = dir.length();
+      if (len < 0.01) return null;
+
+      const geo = new THREE.CylinderGeometry(radius, radius, len, radialSegments, 1, false);
+      const mid = new THREE.Vector3().addVectors(v1, v2).multiplyScalar(0.5);
+      const mesh = new THREE.Mesh(geo, material);
+      mesh.name = name;
+      mesh.position.copy(mid);
+      mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      parent.add(mesh);
+      allVehicleMeshes.push(mesh);
+      return mesh;
+    }
+
+    // =========================================================================
+    // BUILD NIDAR "AIRMOUSE" BIOMORPHIC HYBRID DRONE (IN MILLIMETERS)
+    // Envelope: 520 mm (X) x 310 mm (Y, feet at Y=0) x 520 mm (Z, nose +Z)
+    // =========================================================================
+    function buildAirMouseDrone() {
+      vehicleGroup = new THREE.Group();
+      vehicleGroup.name = 'NIDAR_AirMouse_Prototype';
+      propellerGroups = [];
+      allVehicleMeshes = [];
+      explodeParts = [];
+
+      // -----------------------------------------------------------------------
+      // 1. CENTRAL PROTECTIVE CARAPACE, INTERNAL ELECTRONICS & CAMERA
+      //    Matches Central Fuselage Exploded View specification drawing
+      // -----------------------------------------------------------------------
+      const fuselageGrp = new THREE.Group();
+      fuselageGrp.name = 'Central_Fuselage';
+      vehicleGroup.add(fuselageGrp);
+
+      // Upper Protective Carapace sub-assembly
+      const upperCarapaceGrp = new THREE.Group();
+      upperCarapaceGrp.name = 'Upper_Carapace_Assembly';
+      fuselageGrp.add(upperCarapaceGrp);
+
+      const upperShellGeo = new THREE.SphereGeometry(1, 28, 18);
+      addPart(upperCarapaceGrp, 'Upper_Protective_Carapace', upperShellGeo, MATERIALS.carapace, [0, 170, 0], [0, 0, 0], [66, 44, 128]);
+
+      [-1, 1].forEach((side) => {
+        const sLabel = side < 0 ? 'Left' : 'Right';
+        addPart(
+          upperCarapaceGrp,
+          `Side_Carapace_Fairing_${sLabel}`,
+          new THREE.BoxGeometry(16, 26, 130),
+          MATERIALS.carapace,
+          [side * 58, 162, 0],
+          [0, 0, side * -0.14]
+        );
+      });
+      registerExplodePart(upperCarapaceGrp, [0, 74, 0], 'Upper Carapace', [0, 192, -30], [-145, -32]);
+
+      // Internal Electronics Stack (Flight Controller, Power Distribution Board, Battery Pack)
+      // Enclosed inside the carapace when assembled; revealed in Exploded View per spec drawing
+      const fcGrp = new THREE.Group();
+      fcGrp.name = 'Flight_Controller_Assembly';
+      fuselageGrp.add(fcGrp);
+      addPart(fcGrp, 'Flight_Controller_PCB', new THREE.BoxGeometry(46, 5, 58), MATERIALS.pcbBoard, [0, 174, -4]);
+      addPart(fcGrp, 'Flight_Controller_MCU', new THREE.BoxGeometry(16, 3, 16), MATERIALS.darkCarbon, [0, 178, -4]);
+      registerExplodePart(fcGrp, [0, 28, 0], 'Flight Controller', [23, 175, -4], [140, -18]);
+
+      const pdbGrp = new THREE.Group();
+      pdbGrp.name = 'Power_Distribution_Assembly';
+      fuselageGrp.add(pdbGrp);
+      addPart(pdbGrp, 'Power_Distribution_Board', new THREE.BoxGeometry(48, 4.5, 62), MATERIALS.pcbBoard, [0, 164, -4]);
+      addPart(pdbGrp, 'Power_Regulator_Pads', new THREE.BoxGeometry(36, 3, 12), MATERIALS.copperJoint, [0, 167, 16]);
+      registerExplodePart(pdbGrp, [0, -8, 0], 'Power Distribution Board', [24, 164, -4], [150, 4]);
+
+      const batteryGrp = new THREE.Group();
+      batteryGrp.name = 'Battery_Pack_Assembly';
+      fuselageGrp.add(batteryGrp);
+      addPart(batteryGrp, 'Battery_Pack', new THREE.BoxGeometry(42, 22, 74), MATERIALS.batteryPack, [0, 148, -6]);
+      addPart(batteryGrp, 'Battery_Connector_Lead', new THREE.BoxGeometry(14, 10, 12), MATERIALS.copperJoint, [0, 150, -48]);
+      registerExplodePart(batteryGrp, [0, -48, 0], 'Battery Pack', [21, 148, -6], [140, 22]);
+
+      // Internal Structural Frame / Skeleton
+      const internalFrameGrp = new THREE.Group();
+      internalFrameGrp.name = 'Internal_Frame_Assembly';
+      fuselageGrp.add(internalFrameGrp);
+      addPart(
+        internalFrameGrp,
+        'Fuselage_Mid_Seam_Frame',
+        new THREE.CylinderGeometry(58, 56, 14, 24),
+        MATERIALS.darkCarbon,
+        [0, 156, 0],
+        [0, 0, 0],
+        [1.05, 1, 1.95]
+      );
+      registerExplodePart(internalFrameGrp, [0, -90, 0], 'Internal Frame', [-58, 156, 0], [-145, 14]);
+
+      // Lower Carapace Base Plate & Mandible Skids
+      const lowerCarapaceGrp = new THREE.Group();
+      lowerCarapaceGrp.name = 'Lower_Carapace_Assembly';
+      fuselageGrp.add(lowerCarapaceGrp);
+
+      const lowerShellGeo = new THREE.SphereGeometry(1, 24, 14);
+      addPart(lowerCarapaceGrp, 'Lower_Carapace_Belly', lowerShellGeo, MATERIALS.carapaceTrim, [0, 152, 0], [0, 0, 0], [60, 32, 118]);
+
+      [-1, 1].forEach((side) => {
+        const sLabel = side < 0 ? 'Left' : 'Right';
+        addStrut(lowerCarapaceGrp, `Front_Mandible_Upper_${sLabel}`, [side * 22, 132, 92], [side * 26, 106, 108], 5.5, MATERIALS.darkCarbon, 10);
+        addStrut(lowerCarapaceGrp, `Front_Mandible_Tip_${sLabel}`, [side * 26, 106, 108], [side * 16, 88, 96], 4.0, MATERIALS.carapaceTrim, 10);
+      });
+      registerExplodePart(lowerCarapaceGrp, [0, -142, 0], 'Lower Base Plate', [0, 128, 30], [-125, 34]);
+
+      // Front Optical Camera Module (+Z Nose)
+      const frontCameraGrp = new THREE.Group();
+      frontCameraGrp.name = 'Front_Camera_Assembly';
+      fuselageGrp.add(frontCameraGrp);
+
+      addPart(
+        frontCameraGrp,
+        'Front_Camera_Housing',
+        new THREE.BoxGeometry(44, 34, 32),
+        MATERIALS.darkCarbon,
+        [0, 160, 118]
+      );
+      addPart(
+        frontCameraGrp,
+        'Front_Camera_Bezel',
+        new THREE.CylinderGeometry(13, 14, 10, 20),
+        MATERIALS.metalSilver,
+        [0, 160, 134],
+        [Math.PI / 2, 0, 0]
+      );
+      addPart(
+        frontCameraGrp,
+        'Front_Camera_Lens',
+        new THREE.CylinderGeometry(9.5, 9.5, 6, 20),
+        MATERIALS.opticGlass,
+        [0, 160, 138],
+        [Math.PI / 2, 0, 0]
+      );
+      registerExplodePart(frontCameraGrp, [0, 10, 115], 'Front Camera Module', [0, 160, 136], [-130, 8]);
+
+      // -----------------------------------------------------------------------
+      // 2. PYRAMIDAL TRUSS BRIDGE & 360° RPLIDAR TOWER (Top reaches Y = 310 mm)
+      // -----------------------------------------------------------------------
+      const lidarGrp = new THREE.Group();
+      lidarGrp.name = 'RPLIDAR_Tower_Assembly';
+      vehicleGroup.add(lidarGrp);
+
+      // Pyramidal Truss Bridge sub-assembly
+      const trussBridgeGrp = new THREE.Group();
+      trussBridgeGrp.name = 'Truss_Bridge_Assembly';
+      lidarGrp.add(trussBridgeGrp);
+
+      addPart(trussBridgeGrp, 'Truss_Base_Plate', new THREE.BoxGeometry(68, 8, 88), MATERIALS.darkCarbon, [0, 206, 0]);
+      addPart(trussBridgeGrp, 'Truss_Top_Platform', new THREE.BoxGeometry(48, 7, 48), MATERIALS.darkCarbon, [0, 260, 0]);
+
+      const bY = 208, tY = 260;
+      const basePts = [
+        [-30, bY, -38], [30, bY, -38], [30, bY, 38], [-30, bY, 38]
+      ];
+      const topPts = [
+        [-20, tY, -20], [20, tY, -20], [20, tY, 20], [-20, tY, 20]
+      ];
+      for (let i = 0; i < 4; i++) {
+        addStrut(trussBridgeGrp, `Truss_Corner_Strut_${i + 1}`, basePts[i], topPts[i], 3.2, MATERIALS.darkCarbon, 8);
+        const next = (i + 1) % 4;
+        addStrut(trussBridgeGrp, `Truss_Cross_A_${i + 1}`, basePts[i], topPts[next], 2.0, MATERIALS.carapaceTrim, 6);
+        addStrut(trussBridgeGrp, `Truss_Cross_B_${i + 1}`, basePts[next], topPts[i], 2.0, MATERIALS.carapaceTrim, 6);
+      }
+      registerExplodePart(trussBridgeGrp, [0, 122, 0], 'Truss Bridge', [24, 234, 0], [125, -20]);
+
+      // 360° RPLIDAR Sensor Turret sub-assembly (Y = 263.5 to 310 mm)
+      const lidarTurretGrp = new THREE.Group();
+      lidarTurretGrp.name = 'RPLIDAR_Sensor_Assembly';
+      lidarGrp.add(lidarTurretGrp);
+
+      addPart(lidarTurretGrp, 'RPLIDAR_Base_Collar', new THREE.CylinderGeometry(28, 30, 12, 24), MATERIALS.darkCarbon, [0, 269, 0]);
+      addPart(lidarTurretGrp, 'RPLIDAR_Optical_Window', new THREE.CylinderGeometry(27, 27, 18, 24), MATERIALS.opticGlass, [0, 284, 0]);
+      addPart(lidarTurretGrp, 'RPLIDAR_Top_Cap', new THREE.CylinderGeometry(28, 28, 17, 24), MATERIALS.carapace, [0, 301.5, 0]);
+      registerExplodePart(lidarTurretGrp, [0, 185, 0], '360° RPLIDAR Sensor', [0, 290, 0], [115, -30]);
+
+      // -----------------------------------------------------------------------
+      // 3. FOUR DUCTED PROPELLERS & SUPPORT BOOMS (Overall 520 x 520 mm)
+      // Duct centers at X = ±165 mm, Z = ±165 mm; outer radius = 95 mm -> 260 mm * 2 = 520 mm
+      // -----------------------------------------------------------------------
+      const ductConfigs = [
+        { name: 'FL', x: -165, z:  165, dir:  1 },
+        { name: 'FR', x:  165, z:  165, dir: -1 },
+        { name: 'RL', x: -165, z: -165, dir: -1 },
+        { name: 'RR', x:  165, z: -165, dir:  1 }
+      ];
+
+      // Closed lathe profile for aerodynamic duct shroud (outer R = 95 mm, inner R = 86 mm, height = 42 mm)
+      const shroudProfile = [
+        new THREE.Vector2(86, -20),
+        new THREE.Vector2(93, -20),
+        new THREE.Vector2(95, -8),
+        new THREE.Vector2(95,  14),
+        new THREE.Vector2(91,  22),
+        new THREE.Vector2(86,  20),
+        new THREE.Vector2(85,   0),
+        new THREE.Vector2(86, -20)
+      ];
+      const shroudGeo = new THREE.LatheGeometry(shroudProfile, 36);
+
+      ductConfigs.forEach((cfg) => {
+        // Mounting boom (arm) from central fuselage to duct inner wall
+        const sx = Math.sign(cfg.x);
+        const sz = Math.sign(cfg.z);
+        const boomGrp = new THREE.Group();
+        boomGrp.name = `Rotor_Boom_Assembly_${cfg.name}`;
+        vehicleGroup.add(boomGrp);
+
+        addStrut(
+          boomGrp,
+          `Rotor_Boom_${cfg.name}`,
+          [sx * 46, 168, sz * 64],
+          [cfg.x - sx * 60, 186, cfg.z - sz * 60],
+          9.5,
+          MATERIALS.carapace,
+          12
+        );
+        registerExplodePart(
+          boomGrp,
+          [sx * 64, 18, sz * 64],
+          cfg.name === 'RR' ? 'Rotor Arms (4x)' : null,
+          [sx * 76, 177, sz * 86],
+          [90, -28]
+        );
+
+        // Tilted duct assembly group (slight inward dihedral ~4.5 deg per front/side drawings)
+        const ductGrp = new THREE.Group();
+        ductGrp.name = `Ducted_Propeller_${cfg.name}`;
+        ductGrp.position.set(cfg.x, 192, cfg.z);
+        ductGrp.rotation.z = sx * 0.08;
+        ductGrp.rotation.x = sz * -0.05;
+        vehicleGroup.add(ductGrp);
+        registerExplodePart(
+          ductGrp,
+          [sx * 112, 24, sz * 112],
+          cfg.name === 'FR' ? 'Ducted Shrouds (4x)' : null,
+          [95, 4, 0],
+          [85, 8]
+        );
+
+        // Outer aerodynamic duct ring
+        addPart(ductGrp, `Duct_Shroud_${cfg.name}`, shroudGeo, MATERIALS.ductShroud);
+
+        // Central brushless motor & stator support group (separates downward along rotor axis)
+        const motorGrp = new THREE.Group();
+        motorGrp.name = `Motor_Assembly_${cfg.name}`;
+        ductGrp.add(motorGrp);
+
+        addPart(motorGrp, `Motor_Housing_${cfg.name}`, new THREE.CylinderGeometry(16, 14, 24, 18), MATERIALS.darkCarbon, [0, -4, 0]);
+        addPart(motorGrp, `Motor_Cap_${cfg.name}`, new THREE.CylinderGeometry(10, 12, 6, 16), MATERIALS.metalSilver, [0, 10, 0]);
+
+        for (let s = 0; s < 3; s++) {
+          const ang = (s * Math.PI * 2) / 3 + 0.4;
+          const xOut = Math.cos(ang) * 86;
+          const zOut = Math.sin(ang) * 86;
+          addStrut(motorGrp, `Stator_Vane_${cfg.name}_${s + 1}`, [0, -10, 0], [xOut, -10, zOut], 3.2, MATERIALS.darkCarbon, 8);
+        }
+        registerExplodePart(
+          motorGrp,
+          [0, -48, 0],
+          cfg.name === 'FL' ? 'Brushless Motors (4x)' : null,
+          [0, -8, 0],
+          [-110, 18]
+        );
+
+        // Spinning 3-blade rotor hub group (separates upward along rotor axis)
+        const propGrp = new THREE.Group();
+        propGrp.name = `Propeller_Rotor_${cfg.name}`;
+        propGrp.position.set(0, 6, 0);
+        propGrp.userData.spinDir = cfg.dir;
+        ductGrp.add(propGrp);
+        propellerGroups.push(propGrp);
+
+        addPart(propGrp, `Prop_Hub_${cfg.name}`, new THREE.CylinderGeometry(9, 9, 8, 16), MATERIALS.propeller);
+
+        for (let b = 0; b < 3; b++) {
+          const bladePivot = new THREE.Group();
+          bladePivot.rotation.y = (b * Math.PI * 2) / 3;
+          propGrp.add(bladePivot);
+
+          addPart(
+            bladePivot,
+            `Prop_Blade_${cfg.name}_${b + 1}`,
+            new THREE.BoxGeometry(74, 2.8, 15),
+            MATERIALS.propeller,
+            [40, 0, 0],
+            [cfg.dir * 0.24, 0, 0]
+          );
+        }
+        registerExplodePart(
+          propGrp,
+          [0, 66, 0],
+          cfg.name === 'FL' ? '3-Blade Propellers (4x)' : null,
+          [0, 4, 0],
+          [-105, -26]
+        );
+      });
+
+      // -----------------------------------------------------------------------
+      // 4. FOUR ARTICULATED BIOMORPHIC ROBOTIC LEGS (Feet touch Y = 0 mm)
+      // Anodized copper-orange hip & knee clevis joints per engineering drawings
+      // -----------------------------------------------------------------------
+      const legConfigs = [
+        { name: 'FL', sx: -1, sz:  1, yaw:  0.42 },
+        { name: 'FR', sx:  1, sz:  1, yaw: -0.42 },
+        { name: 'RL', sx: -1, sz: -1, yaw: -0.42 },
+        { name: 'RR', sx:  1, sz: -1, yaw:  0.42 }
+      ];
+
+      legConfigs.forEach((leg) => {
+        const legGrp = new THREE.Group();
+        legGrp.name = `Biomorphic_Leg_${leg.name}`;
+        vehicleGroup.add(legGrp);
+
+        // Compute joint coordinates in vehicle frame (mm)
+        const hip = [leg.sx * 54, 134, leg.sz * 46];
+        const knee = [leg.sx * 124, 108, leg.sz * 82];
+        const ankle = [leg.sx * 168, 126, leg.sz * 108];
+        const foot = [leg.sx * 194, 0, leg.sz * 124];
+
+        // Hip clevis joint (anodized copper-orange)
+        addPart(legGrp, `Hip_Joint_${leg.name}`, new THREE.CylinderGeometry(12, 12, 22, 16), MATERIALS.copperJoint, hip, [Math.PI / 2, leg.yaw, 0]);
+        addPart(legGrp, `Hip_Pin_${leg.name}`, new THREE.CylinderGeometry(5, 5, 26, 12), MATERIALS.metalSilver, hip, [Math.PI / 2, leg.yaw, 0]);
+
+        // Upper femur link
+        addStrut(legGrp, `Femur_Link_${leg.name}`, hip, knee, 9.0, MATERIALS.carapace, 12);
+
+        // Mid-knee clevis joint (anodized copper-orange)
+        addPart(legGrp, `Knee_Joint_${leg.name}`, new THREE.CylinderGeometry(11, 11, 22, 16), MATERIALS.copperJoint, knee, [Math.PI / 2, leg.yaw, 0]);
+        addPart(legGrp, `Knee_Pin_${leg.name}`, new THREE.CylinderGeometry(4.5, 4.5, 25, 12), MATERIALS.metalSilver, knee, [Math.PI / 2, leg.yaw, 0]);
+
+        // Secondary upper-tibia bridge
+        addStrut(legGrp, `Tibia_Bridge_${leg.name}`, knee, ankle, 8.5, MATERIALS.carapace, 12);
+
+        // Outer knee/ankle actuator joint (anodized copper-orange)
+        addPart(legGrp, `Ankle_Joint_${leg.name}`, new THREE.CylinderGeometry(11.5, 11.5, 24, 16), MATERIALS.copperJoint, ankle, [Math.PI / 2, leg.yaw, 0]);
+        addPart(legGrp, `Ankle_Pin_${leg.name}`, new THREE.CylinderGeometry(4.5, 4.5, 27, 12), MATERIALS.metalSilver, ankle, [Math.PI / 2, leg.yaw, 0]);
+
+        // Tapered lower leg / foot spike descending cleanly to Y = 0 mm
+        const vTop = new THREE.Vector3(ankle[0], ankle[1], ankle[2]);
+        const vBot = new THREE.Vector3(foot[0], foot[1] + 5, foot[2]);
+        const dir = new THREE.Vector3().subVectors(vBot, vTop);
+        const legLen = dir.length();
+        const lowerLegGeo = new THREE.CylinderGeometry(9.5, 4.2, legLen, 12);
+        const lowerLegMesh = new THREE.Mesh(lowerLegGeo, MATERIALS.carapace);
+        lowerLegMesh.name = `Tibia_Taper_Leg_${leg.name}`;
+        lowerLegMesh.position.copy(new THREE.Vector3().addVectors(vTop, vBot).multiplyScalar(0.5));
+        lowerLegMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir.clone().normalize());
+        lowerLegMesh.castShadow = true;
+        lowerLegMesh.receiveShadow = true;
+        legGrp.add(lowerLegMesh);
+        allVehicleMeshes.push(lowerLegMesh);
+
+        // Rubberized foot tip pad resting on Y = 0 mm
+        addPart(legGrp, `Foot_Tip_${leg.name}`, new THREE.SphereGeometry(5, 12, 10), MATERIALS.darkCarbon, [foot[0], 5, foot[2]]);
+
+        registerExplodePart(
+          legGrp,
+          [leg.sx * 84, -68, leg.sz * 84],
+          leg.name === 'FR' ? 'Biomorphic Legs (4x)' : null,
+          [ankle[0], ankle[1] - 25, ankle[2]],
+          [92, 26]
+        );
+      });
+
+      initExplodeLabelDOM();
+      initDisplayModeMaterials();
+      return vehicleGroup;
+    }
+
+    // =========================================================================
+    // DISPLAY MODES: SHOWCASE, WIREFRAME (BLUE LINES), X-RAY (TRANSLUCENT + ORANGE)
+    // Uses shared material clones & cached EdgesGeometry lines for smooth laptop performance.
+    // Never alters exported geometry or STEP colors.
+    // =========================================================================
+    function isInternalComponentName(name) {
+      if (!name) return false;
+      return (
+        name.startsWith('Flight_Controller_') ||
+        name.startsWith('Power_Distribution_') ||
+        name.startsWith('Power_Regulator_') ||
+        name.startsWith('Battery_') ||
+        name === 'Fuselage_Mid_Seam_Frame' ||
+        name.startsWith('Motor_Housing_') ||
+        name.startsWith('Motor_Cap_') ||
+        name === 'RPLIDAR_Optical_Window' ||
+        name === 'Front_Camera_Lens'
+      );
+    }
+
+    function initDisplayModeMaterials() {
+      displayOuterEntries = [];
+      displayInternalEntries = [];
+      wireframeOverlays = [];
+
+      const outerPool = new Map();
+      const internalPool = new Map();
+
+      // Shared thin blue line material for Wireframe mode (and subtle contour in X-Ray)
+      wireframeLineMat = new THREE.LineBasicMaterial({
+        color: 0x2563eb,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false
+      });
+
+      allVehicleMeshes.forEach((mesh) => {
+        const origMat = mesh.material;
+        const baseColor = origMat && origMat.color ? origMat.color.clone() : new THREE.Color(0xcccccc);
+        const isInternal = isInternalComponentName(mesh.name);
+
+        // Preserve original showcase RGB for STEP export regardless of active view mode
+        mesh.userData.baseColor = baseColor.clone();
+        mesh.userData.isInternal = isInternal;
+        mesh.renderOrder = isInternal ? 1 : 2;
+
+        // Share at most one cloned material per (originalMaterial, isInternal) pair
+        const pool = isInternal ? internalPool : outerPool;
+        let entry = pool.get(origMat);
+        if (!entry) {
+          const cloned = origMat.clone();
+          entry = { mat: cloned, baseColor: baseColor.clone(), origMat };
+          pool.set(origMat, entry);
+          if (isInternal) {
+            displayInternalEntries.push(entry);
+          } else {
+            displayOuterEntries.push(entry);
+          }
+        }
+        mesh.material = entry.mat;
+
+        // Lightweight cached EdgesGeometry for crisp thin blue CAD lines
+        const edgesGeo = new THREE.EdgesGeometry(mesh.geometry, 16);
+        const lineSeg = new THREE.LineSegments(edgesGeo, wireframeLineMat);
+        lineSeg.name = `${mesh.name}_WireOverlay`;
+        lineSeg.visible = false;
+        lineSeg.renderOrder = 3;
+        mesh.add(lineSeg);
+        wireframeOverlays.push(lineSeg);
+      });
+
+      applyDisplayWeights(1, 0, 0);
+      updateDisplayModeUI();
+      updateDisplayLegend();
+    }
+
+    function setDisplayMode(mode) {
+      if (!isInitialized && !initScene()) return;
+      if (mode !== 'showcase' && mode !== 'wireframe' && mode !== 'xray') return;
+      displayMode = mode;
+
+      displayStartWeights = { ...displayWeights };
+      displayTargetWeights = {
+        showcase: mode === 'showcase' ? 1 : 0,
+        wireframe: mode === 'wireframe' ? 1 : 0,
+        xray: mode === 'xray' ? 1 : 0
+      };
+      displayAnimStart = performance.now();
+      displayAnimating = true;
+
+      updateDisplayModeUI();
+      updateDisplayLegend();
+    }
+
+    function stepDisplayModeFade(now) {
+      if (!displayAnimating) return;
+      const rawT = Math.min(1, Math.max(0, (now - displayAnimStart) / DISPLAY_FADE_MS));
+      const eased = rawT < 0.5
+        ? 4 * rawT * rawT * rawT
+        : 1 - Math.pow(-2 * rawT + 2, 3) / 2;
+
+      displayWeights.showcase = displayStartWeights.showcase + (displayTargetWeights.showcase - displayStartWeights.showcase) * eased;
+      displayWeights.wireframe = displayStartWeights.wireframe + (displayTargetWeights.wireframe - displayStartWeights.wireframe) * eased;
+      displayWeights.xray = displayStartWeights.xray + (displayTargetWeights.xray - displayStartWeights.xray) * eased;
+
+      applyDisplayWeights(displayWeights.showcase, displayWeights.wireframe, displayWeights.xray);
+
+      if (rawT >= 1) {
+        displayWeights = { ...displayTargetWeights };
+        displayAnimating = false;
+        applyDisplayWeights(displayWeights.showcase, displayWeights.wireframe, displayWeights.xray);
+      }
+    }
+
+    function applyDisplayWeights(wShow, wWire, wXray) {
+      const xrayOuterColor = new THREE.Color(0x94a3b8);
+      const xrayInternalColor = new THREE.Color(0xf97316);
+      const xrayEmissiveColor = new THREE.Color(0xea580c);
+
+      // 1. Outer shell & frame materials (solid in Showcase, translucent in X-Ray, faded out in Wireframe)
+      const outerOpacity = wShow * 1.0 + wXray * 0.17;
+      const outerSolidVisible = outerOpacity > 0.015;
+      const outerColorBlend = wXray / Math.max(0.001, wShow + wXray);
+
+      for (let i = 0; i < displayOuterEntries.length; i++) {
+        const { mat, baseColor } = displayOuterEntries[i];
+        mat.color.copy(baseColor).lerp(xrayOuterColor, outerColorBlend);
+        mat.opacity = outerOpacity;
+        mat.transparent = outerOpacity < 0.99;
+        mat.depthWrite = outerOpacity > 0.85;
+        mat.visible = outerSolidVisible;
+      }
+
+      // 2. Modeled internal components (normal in Showcase, highlighted orange in X-Ray, faded out in Wireframe)
+      const internalOpacity = wShow * 1.0 + wXray * 0.96;
+      const internalSolidVisible = internalOpacity > 0.015;
+      const internalColorBlend = wXray / Math.max(0.001, wShow + wXray);
+
+      for (let i = 0; i < displayInternalEntries.length; i++) {
+        const { mat, baseColor } = displayInternalEntries[i];
+        mat.color.copy(baseColor).lerp(xrayInternalColor, internalColorBlend);
+        mat.emissive.copy(xrayEmissiveColor);
+        mat.emissiveIntensity = wXray * 0.45;
+        mat.opacity = internalOpacity;
+        mat.transparent = internalOpacity < 0.99;
+        mat.depthWrite = internalOpacity > 0.5;
+        mat.visible = internalSolidVisible;
+      }
+
+      // 3. Thin blue wireframe line overlays
+      if (wireframeLineMat) {
+        const lineOpacity = wWire * 0.92 + wXray * 0.14;
+        wireframeLineMat.opacity = lineOpacity;
+        const showLines = lineOpacity > 0.01;
+        for (let i = 0; i < wireframeOverlays.length; i++) {
+          wireframeOverlays[i].visible = showLines;
+        }
+      }
+
+      // 4. Disable solid shadow casting when fully in Wireframe mode
+      const castSolidShadow = wWire < 0.75;
+      for (let i = 0; i < allVehicleMeshes.length; i++) {
+        allVehicleMeshes[i].castShadow = castSolidShadow;
+      }
+    }
+
+    function updateDisplayModeUI() {
+      const modes = [
+        { id: 'btnViewShowcase', key: 'showcase', activeCls: 'bg-slate-900 text-white shadow-sm' },
+        { id: 'btnViewWireframe', key: 'wireframe', activeCls: 'bg-blue-600 text-white shadow-sm' },
+        { id: 'btnViewXray', key: 'xray', activeCls: 'bg-orange-600 text-white shadow-sm' }
+      ];
+      modes.forEach((m) => {
+        const btn = document.getElementById(m.id);
+        if (!btn) return;
+        btn.className = (displayMode === m.key)
+          ? `btn-studio px-2.5 py-1.5 rounded-xl text-xs font-semibold ${m.activeCls}`
+          : 'btn-studio px-2.5 py-1.5 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-900/10';
+      });
+    }
+
+    function updateDisplayLegend() {
+      const legend = document.getElementById('displayLegend');
+      if (!legend) return;
+
+      if (displayMode === 'wireframe') {
+        legend.innerHTML = `
+          <span class="inline-flex items-center gap-1.5">
+            <span class="w-3 h-0.5 rounded-full bg-blue-600 inline-block"></span>
+            <span class="font-medium text-slate-800">CAD Wireframe Edges</span>
+          </span>
+        `;
+      } else if (displayMode === 'xray') {
+        legend.innerHTML = `
+          <span class="inline-flex items-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-full bg-slate-400/40 border border-slate-500/60 inline-block"></span>
+            <span>Outer Shell / Frame</span>
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-full bg-orange-500 shadow-sm inline-block"></span>
+            <span class="font-medium text-slate-900">Internal Components</span>
+          </span>
+        `;
+      } else {
+        const fin = FRAME_FINISHES[activeFrameFinish] || FRAME_FINISHES.bone;
+        legend.innerHTML = `
+          <span class="inline-flex items-center gap-1">
+            <span class="w-2.5 h-2.5 rounded-full border border-slate-400/60 inline-block" style="background:${fin.hex};"></span>
+            <span>Frame</span>
+          </span>
+          <span class="inline-flex items-center gap-1">
+            <span class="w-2.5 h-2.5 rounded-full bg-[#2b3036] inline-block"></span>
+            <span>Carbon</span>
+          </span>
+          <span class="inline-flex items-center gap-1">
+            <span class="w-2.5 h-2.5 rounded-full bg-[#d96b27] inline-block"></span>
+            <span>Joints</span>
+          </span>
+          <span class="inline-flex items-center gap-1">
+            <span class="w-2.5 h-2.5 rounded-full bg-[#1f6f50] inline-block"></span>
+            <span>PCBs</span>
+          </span>
+        `;
+      }
+    }
+
+    /**
+     * Switches the drone's visual frame finish among the 5 selectable options.
+     * Visual preview only: does not alter drone dimensions, hardware, or CAD geometry.
+     */
+    function setFrameFinish(finishKey) {
+      if (!isInitialized && !initScene()) return;
+      const fin = FRAME_FINISHES[finishKey];
+      if (!fin) return;
+      activeFrameFinish = finishKey;
+
+      for (let i = 0; i < displayOuterEntries.length; i++) {
+        const entry = displayOuterEntries[i];
+        if (entry.origMat === MATERIALS.carapace) {
+          entry.baseColor.setHex(fin.carapace);
+        } else if (entry.origMat === MATERIALS.carapaceTrim) {
+          entry.baseColor.setHex(fin.trim);
+        } else if (entry.origMat === MATERIALS.ductShroud) {
+          entry.baseColor.setHex(fin.shroud);
+        }
+      }
+
+      applyDisplayWeights(displayWeights.showcase, displayWeights.wireframe, displayWeights.xray);
+      updateDisplayLegend();
+
+      const labelEl = document.getElementById('frameColorLabel');
+      if (labelEl) labelEl.textContent = fin.name;
+
+      Object.keys(FRAME_FINISHES).forEach((key) => {
+        const sw = document.getElementById(`swatch-${key}`);
+        if (!sw) return;
+        sw.className = (key === finishKey)
+          ? 'btn-studio w-7 h-7 rounded-full border-2 border-slate-900 ring-2 ring-orange-500/50 shadow-sm'
+          : 'btn-studio w-7 h-7 rounded-full border border-slate-900/20 shadow-sm';
+      });
+    }
+
+    function toggleShowcasePanel(forceCollapsed = null) {
+      showcaseCollapsed = (forceCollapsed !== null) ? forceCollapsed : !showcaseCollapsed;
+      const details = document.getElementById('showcaseDetails');
+      const chevron = document.getElementById('showcaseChevron');
+      if (details) details.classList.toggle('hidden', showcaseCollapsed);
+      if (chevron) chevron.style.transform = showcaseCollapsed ? 'rotate(-90deg)' : 'rotate(0deg)';
+    }
+
+    function setMissionPreset(presetKey) {
+      if (!DEMO_PRESETS[presetKey]) return;
+      activeMissionPreset = presetKey;
+      const preset = DEMO_PRESETS[presetKey];
+
+      const descEl = document.getElementById('presetDesc');
+      if (descEl) descEl.textContent = preset.desc;
+
+      const gcsLabel = document.getElementById('gcsPresetLabel');
+      if (gcsLabel) gcsLabel.textContent = `PRESET: ${preset.label} • GPS-DENIED`;
+
+      ['navigation', 'mapping', 'sar'].forEach((key) => {
+        const btn = document.getElementById(`preset-${key}`);
+        if (!btn) return;
+        btn.className = (key === presetKey)
+          ? 'btn-studio px-2 py-1.5 rounded-lg text-[10.5px] font-semibold bg-slate-900 text-white shadow-sm'
+          : 'btn-studio px-2 py-1.5 rounded-lg text-[10.5px] font-semibold text-slate-700 hover:bg-slate-900/10';
+      });
+
+      if (isInitialized) {
+        missionWaypoints = buildMissionPresetWaypoints(activeMissionPreset);
+        if (appMode === 'mission') {
+          resetMission();
+          showToast(`Loaded ${preset.label} scenario (same drone hardware & NIDAR rules).`);
+        }
+      }
+    }
+
+    // =========================================================================
+    // STUDIO ENVIRONMENT (EXCLUDED FROM STL/STEP EXPORTS)
+    // =========================================================================
+    function buildStudioEnvironment() {
+      studioGroup = new THREE.Group();
+      studioGroup.name = 'STUDIO_ENVIRONMENT_EXCLUDED';
+
+      // Soft studio lighting rig
+      const hemiLight = new THREE.HemisphereLight(0xffffff, 0xcbc4b4, 0.92);
+      hemiLight.position.set(0, 600, 0);
+      studioGroup.add(hemiLight);
+
+      const keyLight = new THREE.DirectionalLight(0xfff9f0, 1.05);
+      keyLight.position.set(360, 620, 420);
+      keyLight.castShadow = true;
+      keyLight.shadow.mapSize.width = 2048;
+      keyLight.shadow.mapSize.height = 2048;
+      keyLight.shadow.camera.near = 100;
+      keyLight.shadow.camera.far = 1600;
+      keyLight.shadow.camera.left = -450;
+      keyLight.shadow.camera.right = 450;
+      keyLight.shadow.camera.top = 450;
+      keyLight.shadow.camera.bottom = -450;
+      keyLight.shadow.bias = -0.0005;
+      studioGroup.add(keyLight);
+
+      const rimLight = new THREE.DirectionalLight(0xdbeafe, 0.45);
+      rimLight.position.set(-420, 320, -380);
+      studioGroup.add(rimLight);
+
+      // Soft matte studio cyclorama floor
+      const floorGeo = new THREE.CircleGeometry(1800, 64);
+      const floorMat = new THREE.MeshStandardMaterial({
+        color: 0xe6e2d7,
+        roughness: 0.92,
+        metalness: 0.02
+      });
+      const floor = new THREE.Mesh(floorGeo, floorMat);
+      floor.rotation.x = -Math.PI / 2;
+      floor.position.y = -0.5;
+      floor.receiveShadow = true;
+      studioGroup.add(floor);
+
+      // Subtle architectural millimeter reference grid
+      const grid = new THREE.GridHelper(1200, 24, 0xb8b2a4, 0xd4cfc3);
+      grid.position.y = 0.2;
+      studioGroup.add(grid);
+
+      return studioGroup;
+    }
+
+    // =========================================================================
+    // NIDAR AIRMOUSE INDOOR SEARCH & RESCUE ARENA (EXCLUDED FROM EXPORTS)
+    // =========================================================================
+    function gridToWorld(col, row) {
+      return {
+        x: -ARENA_HALF + (col + 0.5) * ARENA_CELL,
+        z:  ARENA_HALF - (row + 0.5) * ARENA_CELL
+      };
+    }
+
+    function worldToGridLabel(x, z) {
+      const col = Math.floor((x + ARENA_HALF) / ARENA_CELL);
+      const row = Math.floor((ARENA_HALF - z) / ARENA_CELL);
+      if (col < 0 || col >= ARENA_GRID || row < 0 || row >= ARENA_GRID) {
+        return 'LAUNCH';
+      }
+      return `${String.fromCharCode(65 + col)}${row + 1}`;
+    }
+
+    function buildMissionArena() {
+      missionArenaGroup = new THREE.Group();
+      missionArenaGroup.name = 'NIDAR_MISSION_ARENA_EXCLUDED';
+      missionArenaGroup.visible = false;
+      missionWalls2D = [];
+      missionSurvivors = [];
+
+      // Ambient + Overhead industrial lighting for indoor maze
+      missionArenaGroup.add(new THREE.HemisphereLight(0xf3f6fa, 0x7b7870, 0.95));
+      const arenaLight = new THREE.DirectionalLight(0xfff7eb, 0.85);
+      arenaLight.position.set(3200, 7500, 4200);
+      missionArenaGroup.add(arenaLight);
+
+      // Concrete indoor arena floor + external marked launch zone
+      const floorMat = new THREE.MeshStandardMaterial({ color: 0xc9c6bc, roughness: 0.92, metalness: 0.04 });
+      const floor = new THREE.Mesh(new THREE.PlaneGeometry(16000, 18000), floorMat);
+      floor.rotation.x = -Math.PI / 2;
+      floor.position.set(0, -1, 600);
+      missionArenaGroup.add(floor);
+
+      // Subtle 1800 mm grid overlay inside the 6x6 maze (10.8 m x 10.8 m)
+      const gridHelper = new THREE.GridHelper(ARENA_CELL * ARENA_GRID, ARENA_GRID, 0x8b8678, 0xa8a395);
+      gridHelper.position.set(0, 2, 0);
+      missionArenaGroup.add(gridHelper);
+
+      // Marked Launch & Landing Pad outside Entry/Exit Portal A1 (col 0, row 0)
+      const entryCell = gridToWorld(0, 0);
+      const launchZ = ARENA_HALF + 1200;
+      const stagingPad = new THREE.Mesh(
+        new THREE.BoxGeometry(1500, 14, 1500),
+        new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.75 })
+      );
+      stagingPad.position.set(entryCell.x, 7, launchZ);
+      missionArenaGroup.add(stagingPad);
+
+      const padRing = new THREE.Mesh(
+        new THREE.RingGeometry(460, 540, 36),
+        new THREE.MeshBasicMaterial({ color: 0xf97316, side: THREE.DoubleSide })
+      );
+      padRing.rotation.x = -Math.PI / 2;
+      padRing.position.set(entryCell.x, 16, launchZ);
+      missionArenaGroup.add(padRing);
+
+      // Painted "H" launch/landing marker on pad
+      const hMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+      const hBarL = new THREE.Mesh(new THREE.BoxGeometry(75, 4, 420), hMat);
+      hBarL.position.set(entryCell.x - 150, 16, launchZ);
+      const hBarR = new THREE.Mesh(new THREE.BoxGeometry(75, 4, 420), hMat);
+      hBarR.position.set(entryCell.x + 150, 16, launchZ);
+      const hCross = new THREE.Mesh(new THREE.BoxGeometry(300, 4, 75), hMat);
+      hCross.position.set(entryCell.x, 16, launchZ);
+      missionArenaGroup.add(hBarL, hBarR, hCross);
+
+      // Helper to add a 3D wall and register its 2D footprint for simulated RPLIDAR
+      const wallMat = new THREE.MeshStandardMaterial({
+        color: 0xdedad0,
+        roughness: 0.84,
+        metalness: 0.05
+      });
+      const wallTopMat = new THREE.MeshStandardMaterial({ color: 0x525864, roughness: 0.7 });
+      const addWall = (x1, z1, x2, z2, thickness = 180) => {
+        const dx = x2 - x1;
+        const dz = z2 - z1;
+        const len = Math.hypot(dx, dz);
+        const angle = Math.atan2(dx, dz);
+
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(thickness, ARENA_WALL_H, len), wallMat);
+        mesh.position.set((x1 + x2) / 2, ARENA_WALL_H / 2, (z1 + z2) / 2);
+        mesh.rotation.y = angle;
+        missionArenaGroup.add(mesh);
+
+        // Dark architectural cap strip for clear top-down visibility
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(thickness + 10, 40, len + 10), wallTopMat);
+        cap.position.set((x1 + x2) / 2, ARENA_WALL_H + 20, (z1 + z2) / 2);
+        cap.rotation.y = angle;
+        missionArenaGroup.add(cap);
+
+        missionWalls2D.push({ x1, z1, x2, z2 });
+      };
+
+      const C = ARENA_CELL;
+      const H = ARENA_HALF;
+      const gx = (c) => -H + c * C;
+      const gz = (r) =>  H - r * C;
+
+      // Outer perimeter walls with single Entry/Exit Portal at South edge of A1
+      addWall(gx(1), gz(0), gx(6), gz(0)); // South wall (leaves A1 open as Entry/Exit)
+      addWall(gx(0), gz(6), gx(6), gz(6)); // North wall
+      addWall(gx(0), gz(0), gx(0), gz(6)); // West wall
+      addWall(gx(6), gz(0), gx(6), gz(6)); // East wall
+
+      // Entry/Exit Portal lintel & threshold strip marking single ingress/egress point
+      const lintel = new THREE.Mesh(
+        new THREE.BoxGeometry(C, 220, 220),
+        new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.5 })
+      );
+      lintel.position.set(entryCell.x, ARENA_WALL_H - 110, H);
+      missionArenaGroup.add(lintel);
+
+      const threshold = new THREE.Mesh(
+        new THREE.BoxGeometry(C - 160, 10, 140),
+        new THREE.MeshBasicMaterial({ color: 0xf97316 })
+      );
+      threshold.position.set(entryCell.x, 5, H);
+      missionArenaGroup.add(threshold);
+
+      // Collision-verified internal rooms, corridors, doorways, and 90-degree turns
+      // Vertical partitions (along X = gx(c))
+      addWall(gx(1), gz(0), gx(1), gz(2));
+      addWall(gx(1), gz(3), gx(1), gz(5));
+      addWall(gx(2), gz(1), gx(2), gz(2));
+      addWall(gx(2), gz(3), gx(2), gz(5));
+      addWall(gx(3), gz(0), gx(3), gz(2));
+      addWall(gx(3), gz(3), gx(3), gz(5));
+      addWall(gx(4), gz(1), gx(4), gz(3));
+      addWall(gx(4), gz(4), gx(4), gz(5));
+      addWall(gx(5), gz(0), gx(5), gz(1));
+      addWall(gx(5), gz(2), gx(5), gz(3));
+      addWall(gx(5), gz(4), gx(5), gz(5));
+
+      // Horizontal partitions (along Z = gz(r))
+      addWall(gx(0), gz(3), gx(1), gz(3));
+      addWall(gx(0), gz(5), gx(1), gz(5));
+      addWall(gx(1), gz(1), gx(2), gz(1));
+      addWall(gx(1), gz(3), gx(2), gz(3));
+      addWall(gx(1), gz(4), gx(2), gz(4));
+      addWall(gx(3), gz(3), gx(4), gz(3));
+      addWall(gx(4), gz(2), gx(5), gz(2));
+      addWall(gx(4), gz(4), gx(6), gz(4));
+
+      // Indoor search-and-rescue obstacles (debris blocks & pillars offset from flight centerline)
+      // Tall obstacles are also registered in missionWalls2D so the simulated RPLIDAR maps them
+      const debrisMat = new THREE.MeshStandardMaterial({ color: 0x8e897f, roughness: 0.94 });
+      const hazardMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.72 });
+      const addObstacle = (ox, oz, w, h, d, isTall = false) => {
+        const obs = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), isTall ? hazardMat : debrisMat);
+        obs.position.set(ox, h / 2, oz);
+        missionArenaGroup.add(obs);
+        if (isTall) {
+          const hw = w / 2, hd = d / 2;
+          missionWalls2D.push({ x1: ox - hw, z1: oz - hd, x2: ox + hw, z2: oz - hd });
+          missionWalls2D.push({ x1: ox + hw, z1: oz - hd, x2: ox + hw, z2: oz + hd });
+          missionWalls2D.push({ x1: ox + hw, z1: oz + hd, x2: ox - hw, z2: oz + hd });
+          missionWalls2D.push({ x1: ox - hw, z1: oz + hd, x2: ox - hw, z2: oz - hd });
+        }
+      };
+
+      addObstacle(gx(0) + 420, gz(1) - 420, 460, 420, 420, false);   // Low rubble near corridor A2
+      addObstacle(gx(2) + 420, gz(2) - 420, 420, 1450, 420, true);   // Collapsed pillar in junction C3
+      addObstacle(gx(3) + 1380, gz(0) - 420, 440, 1300, 440, true);  // Debris stack in corner D1
+      addObstacle(gx(5) + 1380, gz(2) - 420, 420, 520, 420, false);  // Rubble pile in corridor F3
+      addObstacle(gx(2) + 1380, gz(4) - 420, 440, 1380, 440, true);  // Structural beam column in C5
+      addObstacle(gx(4) + 420, gz(5) - 1380, 420, 460, 420, false);  // Floor debris in North corridor E6
+
+      // 6 Survivors placed in distinct rooms (matching NIDAR AirMouse rulebook: up to 6 survivors)
+      const survivorSpecs = [
+        { id: 1, col: 1, row: 0, label: 'B1' },
+        { id: 2, col: 4, row: 1, label: 'E2' },
+        { id: 3, col: 5, row: 3, label: 'F4' },
+        { id: 4, col: 3, row: 3, label: 'D4' },
+        { id: 5, col: 0, row: 5, label: 'A6' },
+        { id: 6, col: 5, row: 5, label: 'F6' }
+      ];
+
+      survivorSpecs.forEach((s) => {
+        const pos = gridToWorld(s.col, s.row);
+        const grp = new THREE.Group();
+        grp.position.set(pos.x, 0, pos.z);
+
+        // High-visibility survivor dummy figure (torso + head + status beacon ring)
+        const vestMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.55 });
+        const headMat = new THREE.MeshStandardMaterial({ color: 0xf1c27d, roughness: 0.6 });
+        const torso = new THREE.Mesh(new THREE.CylinderGeometry(160, 190, 680, 12), vestMat);
+        torso.position.y = 340;
+        grp.add(torso);
+
+        const head = new THREE.Mesh(new THREE.SphereGeometry(130, 12, 10), headMat);
+        head.position.y = 820;
+        grp.add(head);
+
+        const beaconRing = new THREE.Mesh(
+          new THREE.RingGeometry(280, 360, 24),
+          new THREE.MeshBasicMaterial({ color: 0xf59e0b, side: THREE.DoubleSide })
+        );
+        beaconRing.rotation.x = -Math.PI / 2;
+        beaconRing.position.y = 18;
+        grp.add(beaconRing);
+
+        missionArenaGroup.add(grp);
+        missionSurvivors.push({
+          id: s.id,
+          label: s.label,
+          x: pos.x,
+          z: pos.z,
+          detected: false,
+          beaconRing
+        });
+      });
+
+      // Simulated 360° RPLIDAR visual rays (LineSegments, updated every frame in Mission mode)
+      const rayCount = 48;
+      const rayPositions = new Float32Array(rayCount * 2 * 3);
+      const rayGeo = new THREE.BufferGeometry();
+      rayGeo.setAttribute('position', new THREE.BufferAttribute(rayPositions, 3));
+      const rayMat = new THREE.LineBasicMaterial({
+        color: 0x10b981,
+        transparent: true,
+        opacity: 0.55
+      });
+      lidarRaysLine = new THREE.LineSegments(rayGeo, rayMat);
+      missionArenaGroup.add(lidarRaysLine);
+
+      // 3D Explored Route Trail Line (visible in the 3D arena during mission)
+      const trailGeo = new THREE.BufferGeometry();
+      const trailMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.9 });
+      missionTrailLine = new THREE.Line(trailGeo, trailMat);
+      missionArenaGroup.add(missionTrailLine);
+
+      // Load waypoints for the currently selected scenario preset
+      missionWaypoints = buildMissionPresetWaypoints(activeMissionPreset);
+
+      return missionArenaGroup;
+    }
+
+    /**
+     * Builds collision-verified autonomous GPS-denied waypoints for the selected demo preset.
+     * All presets use the exact same drone hardware, indoor maze, and NIDAR entry/exit rules.
+     */
+    function buildMissionPresetWaypoints(presetKey) {
+      const entryCell = gridToWorld(0, 0);
+      const launchZ = ARENA_HALF + 1200;
+      const wp = (col, row, y = 1050, phase = 'EXPLORING') => {
+        const p = gridToWorld(col, row);
+        return { x: p.x, y, z: p.z, phase };
+      };
+      const startSeq = [
+        { x: entryCell.x, y: 0,    z: launchZ, phase: 'STAGING' },
+        { x: entryCell.x, y: 1050, z: launchZ, phase: 'TAKEOFF' },
+        wp(0, 0, 1050, 'ENTRY')
+      ];
+      const endSeq = [
+        wp(0, 2, 1050, 'RETURNING'),
+        wp(0, 0, 1050, 'EXITING'), // Return through the exact same A1 entry portal
+        { x: entryCell.x, y: 1050, z: launchZ, phase: 'LANDING' },
+        { x: entryCell.x, y: 0,    z: launchZ, phase: 'COMPLETE' }
+      ];
+
+      if (presetKey === 'navigation') {
+        // Navigation Preset: brisk multi-turn corridor transit & obstacle clearance loop
+        return [
+          ...startSeq,
+          wp(0, 2, 1050, 'NAVIGATING'),
+          wp(2, 2, 1050, 'NAVIGATING'),
+          wp(3, 2, 1050, 'NAVIGATING'),
+          wp(3, 0, 1050, 'NAVIGATING'),
+          wp(4, 0, 1050, 'NAVIGATING'),
+          wp(4, 1, 1050, 'NAVIGATING'),
+          wp(5, 1, 1050, 'NAVIGATING'),
+          wp(5, 3, 1050, 'NAVIGATING'),
+          wp(3, 3, 1050, 'NAVIGATING'),
+          wp(3, 5, 1050, 'RETURNING'),
+          wp(2, 5, 1050, 'RETURNING'),
+          wp(2, 2, 1050, 'RETURNING'),
+          ...endSeq
+        ];
+      }
+
+      if (presetKey === 'mapping') {
+        // Mapping Preset: perimeter-first 360° RPLIDAR sweep for full 2D SLAM coverage
+        return [
+          ...startSeq,
+          wp(0, 2, 1050, 'MAPPING'),
+          wp(2, 2, 1050, 'MAPPING'),
+          wp(2, 5, 1050, 'MAPPING'),
+          wp(0, 5, 1050, 'MAPPING'),
+          wp(5, 5, 1050, 'MAPPING'),
+          wp(3, 5, 1050, 'MAPPING'),
+          wp(3, 3, 1050, 'MAPPING'),
+          wp(5, 3, 1050, 'MAPPING'),
+          wp(5, 1, 1050, 'MAPPING'),
+          wp(4, 1, 1050, 'MAPPING'),
+          wp(4, 0, 1050, 'MAPPING'),
+          wp(3, 0, 1050, 'MAPPING'),
+          wp(3, 2, 1050, 'MAPPING'),
+          wp(2, 2, 1050, 'MAPPING'),
+          wp(2, 0, 1050, 'MAPPING'),
+          wp(1, 0, 1050, 'MAPPING'),
+          wp(2, 0, 1050, 'RETURNING'),
+          wp(2, 2, 1050, 'RETURNING'),
+          ...endSeq
+        ];
+      }
+
+      // Default: Search & Rescue Preset (full 6-room sweep & survivor tagging)
+      return [
+        ...startSeq,
+        wp(0, 2, 1050, 'EXPLORING'),
+        wp(2, 2, 1050, 'EXPLORING'),
+        wp(2, 0, 1050, 'EXPLORING'),
+        wp(1, 0, 1050, 'EXPLORING'), // Survivor 1 (B1)
+        wp(2, 0, 1050, 'EXPLORING'),
+        wp(2, 2, 1050, 'EXPLORING'),
+        wp(3, 2, 1050, 'EXPLORING'),
+        wp(3, 0, 1050, 'EXPLORING'),
+        wp(4, 0, 1050, 'EXPLORING'),
+        wp(4, 1, 1050, 'EXPLORING'), // Survivor 2 (E2)
+        wp(5, 1, 1050, 'EXPLORING'),
+        wp(5, 3, 1050, 'EXPLORING'), // Survivor 3 (F4)
+        wp(3, 3, 1050, 'EXPLORING'), // Survivor 4 (D4)
+        wp(3, 5, 1050, 'EXPLORING'),
+        wp(5, 5, 1050, 'EXPLORING'), // Survivor 6 (F6)
+        wp(0, 5, 1050, 'EXPLORING'), // Survivor 5 (A6)
+        wp(2, 5, 1050, 'RETURNING'),
+        wp(2, 2, 1050, 'RETURNING'),
+        ...endSeq
+      ];
+    }
+
+    // =========================================================================
+    // SCENE INITIALIZATION (RESILIENT TO LOAD TIMING)
+    // =========================================================================
+    function initScene() {
+      if (isInitialized) return true;
+      try {
+        if (typeof THREE === 'undefined') {
+          showToast('Three.js is still loading. Please wait a moment and try again.');
+          return false;
+        }
+
+        const container = document.getElementById('viewport');
+        scene = new THREE.Scene();
+        scene.fog = new THREE.Fog(0xe4e0d5, 1100, 2600);
+
+        camera = new THREE.PerspectiveCamera(36, window.innerWidth / window.innerHeight, 5, 40000);
+        camera.position.set(440, 320, 520);
+
+        renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: false });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.outputEncoding = THREE.sRGBEncoding;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.05;
+        container.innerHTML = '';
+        container.appendChild(renderer.domElement);
+
+        // OrbitControls setup with idle auto-rotate
+        controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.06;
+        controls.target.set(0, 145, 0);
+        controls.minDistance = 260;
+        controls.maxDistance = 1500;
+        controls.maxPolarAngle = Math.PI * 0.495;
+        controls.autoRotate = autoRotateEnabled;
+        controls.autoRotateSpeed = 0.9;
+
+        // Pause auto-rotate during user drag, resume gently when idle (CAD Studio mode)
+        controls.addEventListener('start', () => {
+          controls.autoRotate = false;
+          if (idleTimer) clearTimeout(idleTimer);
+        });
+        controls.addEventListener('end', () => {
+          if (idleTimer) clearTimeout(idleTimer);
+          if (autoRotateEnabled && appMode === 'cad') {
+            idleTimer = setTimeout(() => {
+              if (autoRotateEnabled && appMode === 'cad' && controls) {
+                controls.autoRotate = true;
+              }
+            }, 3500);
+          }
+        });
+
+        // Build materials, vehicle, studio environment, and NIDAR mission arena
+        initMaterials();
+        studioGroup = buildStudioEnvironment();
+        scene.add(studioGroup);
+
+        vehicleGroup = buildAirMouseDrone();
+        scene.add(vehicleGroup);
+
+        missionArenaGroup = buildMissionArena();
+        scene.add(missionArenaGroup);
+
+        // Onboard front optical camera attached to the drone's Front_Camera_Lens
+        onboardCamera = new THREE.PerspectiveCamera(68, 240 / 140, 20, 16000);
+        onboardRT = new THREE.WebGLRenderTarget(240, 140);
+        onboardPixels = new Uint8Array(240 * 140 * 4);
+
+        updateMeshStats();
+        window.addEventListener('resize', onWindowResize);
+
+        isInitialized = true;
+        animate();
+        return true;
+      } catch (err) {
+        console.error('Initialization error:', err);
+        showToast('3D Viewer initialization error: ' + err.message);
+        return false;
+      }
+    }
+
+    function onWindowResize() {
+      if (!camera || !renderer) return;
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    function updateMeshStats() {
+      let triCount = 0;
+      allVehicleMeshes.forEach((m) => {
+        const g = m.geometry;
+        if (g.index) {
+          triCount += g.index.count / 3;
+        } else if (g.attributes && g.attributes.position) {
+          triCount += g.attributes.position.count / 3;
+        }
+      });
+      const el = document.getElementById('meshStats');
+      if (el) {
+        el.textContent = `${allVehicleMeshes.length} named parts • ${Math.round(triCount).toLocaleString()} tris • mm`;
+      }
+    }
+
+    // =========================================================================
+    // WORKSPACE MODE SWITCHING (CAD STUDIO vs RUN MISSION)
+    // =========================================================================
+    function runMissionFromButton() {
+      if (!isInitialized && !initScene()) return;
+      if (appMode !== 'mission') {
+        setAppMode('mission');
+      }
+      startMission();
+    }
+
+    function setAppMode(mode) {
+      if (!isInitialized && !initScene()) return;
+      appMode = mode;
+      const isMission = (mode === 'mission');
+
+      // Toggle button active states
+      const btnCAD = document.getElementById('btnModeCAD');
+      const btnRun = document.getElementById('btnRunMission');
+      if (btnCAD) {
+        btnCAD.className = isMission
+          ? 'btn-studio px-3 py-2.5 rounded-xl text-xs font-semibold text-slate-700 bg-slate-900/10 hover:bg-slate-900/20 shrink-0'
+          : 'btn-studio px-3 py-2.5 rounded-xl text-xs font-semibold bg-slate-900 text-white shadow-sm shrink-0';
+      }
+      if (btnRun) {
+        btnRun.className = isMission
+          ? 'btn-studio flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-orange-600 to-amber-600 text-white text-xs sm:text-[13px] font-bold tracking-tight shadow-md ring-2 ring-orange-400/60'
+          : 'btn-studio flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-700 hover:to-amber-700 text-white text-xs sm:text-[13px] font-bold tracking-tight shadow-md shadow-orange-600/25';
+      }
+
+      // Collapse showcase card details in Mission mode so GCS panel has unobstructed space
+      toggleShowcasePanel(isMission);
+
+      // Safely toggle scene groups & panels
+      if (studioGroup) studioGroup.visible = !isMission;
+      if (missionArenaGroup) missionArenaGroup.visible = isMission;
+
+      const gcsEl = document.getElementById('missionGCS');
+      const camBarEl = document.getElementById('cadCameraBar');
+      if (gcsEl) gcsEl.classList.toggle('hidden', !isMission);
+      if (camBarEl) camBarEl.classList.toggle('hidden', isMission);
+
+      if (isMission) {
+        // Ensure drone is fully assembled before entering indoor mission arena
+        setExplodedInstant(false);
+        if (scene) scene.fog = new THREE.Fog(0xdcd8ce, 9500, 26000);
+        if (controls) {
+          controls.maxDistance = 18000;
+          controls.minDistance = 450;
+          controls.autoRotate = false;
+        }
+        resetMission();
+      } else {
+        missionRunning = false;
+        if (scene) scene.fog = new THREE.Fog(0xe4e0d5, 1100, 2600);
+        if (vehicleGroup) {
+          vehicleGroup.position.set(0, 0, 0);
+          vehicleGroup.rotation.set(0, 0, 0);
+        }
+        if (controls) {
+          controls.maxDistance = 1500;
+          controls.minDistance = 260;
+          controls.autoRotate = autoRotateEnabled;
+        }
+        setCameraView('iso');
+        showToast('CAD Studio Mode: Drag to orbit, scroll to zoom, or export STL/STEP.');
+      }
+    }
+
+    // =========================================================================
+    // CAD STUDIO CAMERA PRESETS & UI TOGGLES
+    // =========================================================================
+    function setCameraView(view) {
+      if (!isInitialized && !initScene()) return;
+      if (!camera || !controls) return;
+      const target = new THREE.Vector3(0, 145, 0);
+      if (view === 'iso') {
+        camera.position.set(440, 320, 520);
+      } else if (view === 'top') {
+        camera.position.set(0, 780, 10);
+      } else if (view === 'front') {
+        camera.position.set(0, 180, 680);
+      } else if (view === 'side') {
+        camera.position.set(680, 180, 0);
+      }
+      controls.target.copy(target);
+      controls.update();
+    }
+
+    function toggleAutoRotate() {
+      autoRotateEnabled = !autoRotateEnabled;
+      if (controls && appMode === 'cad') {
+        controls.autoRotate = autoRotateEnabled;
+      }
+      const btn = document.getElementById('btnAutoRotate');
+      if (btn) {
+        btn.className = autoRotateEnabled
+          ? 'btn-studio px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-900 text-white'
+          : 'btn-studio px-2.5 py-1.5 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-900/10';
+      }
+    }
+
+    function toggleSpinProps() {
+      spinPropsEnabled = !spinPropsEnabled;
+      const btn = document.getElementById('btnSpinProps');
+      if (btn) {
+        btn.className = spinPropsEnabled
+          ? 'btn-studio px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-900 text-white'
+          : 'btn-studio px-2.5 py-1.5 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-900/10';
+      }
+    }
+
+    function toggleSpecsDrawer() {
+      const drawer = document.getElementById('specsDrawer');
+      if (drawer) drawer.classList.toggle('hidden');
+    }
+
+    // =========================================================================
+    // EXPLODED VIEW ANIMATION, LABELS & THIN POINTER LINES
+    // =========================================================================
+    function initExplodeLabelDOM() {
+      const svg = document.getElementById('explodeLinesSvg');
+      const container = document.getElementById('explodeLabelsContainer');
+      if (!svg || !container) return;
+      svg.innerHTML = '';
+      container.innerHTML = '';
+      explodeLabelItems = [];
+
+      const ns = 'http://www.w3.org/2000/svg';
+      explodeParts.forEach((part) => {
+        if (!part.label) return;
+
+        // Thin SVG pointer line + subtle anchor dot
+        const line = document.createElementNS(ns, 'line');
+        line.setAttribute('stroke', 'rgba(30, 41, 59, 0.55)');
+        line.setAttribute('stroke-width', '1');
+        line.setAttribute('stroke-linecap', 'round');
+        svg.appendChild(line);
+
+        const dot = document.createElementNS(ns, 'circle');
+        dot.setAttribute('r', '2.5');
+        dot.setAttribute('fill', '#ea580c');
+        dot.setAttribute('stroke', '#ffffff');
+        dot.setAttribute('stroke-width', '1');
+        svg.appendChild(dot);
+
+        // Compact pill label beside the part
+        const labelEl = document.createElement('div');
+        labelEl.className = 'absolute px-2 py-0.5 rounded-md text-[10px] font-medium tracking-tight text-slate-800 bg-white/88 backdrop-blur-sm border border-slate-900/15 shadow-sm whitespace-nowrap';
+        labelEl.style.transform = 'translate(-50%, -50%)';
+        labelEl.textContent = part.label;
+        container.appendChild(labelEl);
+
+        explodeLabelItems.push({ part, line, dot, labelEl });
+      });
+    }
+
+    function updateExplodeButtonUI() {
+      const btn = document.getElementById('btnExplode');
+      if (!btn) return;
+      btn.textContent = isExploded ? 'Reassemble' : 'Exploded View';
+      btn.className = isExploded
+        ? 'btn-studio px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-orange-600 hover:bg-orange-700 text-white shadow-sm'
+        : 'btn-studio px-2.5 py-1.5 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-900/10';
+    }
+
+    function toggleExplodedView() {
+      if (!isInitialized && !initScene()) return;
+      if (appMode !== 'cad') {
+        setAppMode('cad');
+      }
+      isExploded = !isExploded;
+      explodeStartProgress = explodeProgress;
+      explodeTargetProgress = isExploded ? 1 : 0;
+      explodeAnimStart = performance.now();
+      explodeAnimating = true;
+      updateExplodeButtonUI();
+
+      // Gently frame the expanded assembly if the camera is zoomed in closely
+      if (isExploded && camera && controls) {
+        const dist = camera.position.distanceTo(controls.target);
+        if (dist < 860) {
+          const dir = camera.position.clone().sub(controls.target).normalize();
+          camera.position.copy(controls.target).addScaledVector(dir, 900);
+          controls.update();
+        }
+      }
+    }
+
+    function setExplodedInstant(exploded) {
+      isExploded = exploded;
+      explodeAnimating = false;
+      explodeProgress = exploded ? 1 : 0;
+      explodeTargetProgress = explodeProgress;
+      applyExplodePositions(explodeProgress);
+      updateExplodeButtonUI();
+      updateExplodeLabels();
+    }
+
+    function applyExplodePositions(t) {
+      for (let i = 0; i < explodeParts.length; i++) {
+        const p = explodeParts[i];
+        p.obj.position.set(
+          p.basePos.x + p.offset.x * t,
+          p.basePos.y + p.offset.y * t,
+          p.basePos.z + p.offset.z * t
+        );
+      }
+    }
+
+    function stepExplodeAnimation(now) {
+      if (!explodeAnimating) return;
+      const elapsed = now - explodeAnimStart;
+      const rawT = Math.min(1, Math.max(0, elapsed / EXPLODE_DURATION_MS));
+      // Smooth cubic ease-in-out over ~2 seconds
+      const eased = rawT < 0.5
+        ? 4 * rawT * rawT * rawT
+        : 1 - Math.pow(-2 * rawT + 2, 3) / 2;
+
+      explodeProgress = explodeStartProgress + (explodeTargetProgress - explodeStartProgress) * eased;
+      applyExplodePositions(explodeProgress);
+
+      if (rawT >= 1) {
+        explodeProgress = explodeTargetProgress;
+        explodeAnimating = false;
+        applyExplodePositions(explodeProgress);
+      }
+    }
+
+    function updateExplodeLabels() {
+      const overlay = document.getElementById('explodeOverlay');
+      if (!overlay) return;
+
+      const showLabels = (appMode === 'cad' && explodeProgress > 0.25 && camera && vehicleGroup);
+      if (!showLabels) {
+        overlay.style.opacity = '0';
+        return;
+      }
+
+      const alpha = Math.min(1, Math.max(0, (explodeProgress - 0.25) / 0.55));
+      overlay.style.opacity = String(alpha);
+
+      const width = window.innerWidth;
+      const height = window.innerHeight;
+      const tmpVec = new THREE.Vector3();
+
+      // Scale label offsets gently on narrow mobile screens
+      const scaleBias = width < 640 ? 0.62 : 1.0;
+
+      vehicleGroup.updateMatrixWorld(true);
+      for (let i = 0; i < explodeLabelItems.length; i++) {
+        const item = explodeLabelItems[i];
+        const { part, line, dot, labelEl } = item;
+
+        tmpVec.copy(part.anchorLocal).applyMatrix4(part.obj.matrixWorld);
+        tmpVec.project(camera);
+
+        if (tmpVec.z > 1 || tmpVec.z < -1) {
+          line.setAttribute('visibility', 'hidden');
+          dot.setAttribute('visibility', 'hidden');
+          labelEl.style.display = 'none';
+          continue;
+        }
+
+        const ax = (tmpVec.x * 0.5 + 0.5) * width;
+        const ay = (-tmpVec.y * 0.5 + 0.5) * height;
+        const lx = Math.max(66, Math.min(width - 66, ax + part.labelBias[0] * scaleBias));
+        const ly = Math.max(72, Math.min(height - 96, ay + part.labelBias[1] * scaleBias));
+
+        line.setAttribute('visibility', 'visible');
+        dot.setAttribute('visibility', 'visible');
+        labelEl.style.display = 'block';
+
+        line.setAttribute('x1', ax.toFixed(1));
+        line.setAttribute('y1', ay.toFixed(1));
+        line.setAttribute('x2', lx.toFixed(1));
+        line.setAttribute('y2', ly.toFixed(1));
+        dot.setAttribute('cx', ax.toFixed(1));
+        dot.setAttribute('cy', ay.toFixed(1));
+
+        labelEl.style.left = `${lx.toFixed(1)}px`;
+        labelEl.style.top = `${ly.toFixed(1)}px`;
+      }
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('statusToast');
+      if (!toast) return;
+      toast.textContent = msg;
+      toast.classList.remove('hidden');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('hidden');
+      }, 4200);
+    }
+
+    // =========================================================================
+    // NIDAR AIRMOUSE MISSION SIMULATION LOGIC (GPS-DENIED SEARCH & MAPPING)
+    // =========================================================================
+    function startMission() {
+      if (!isInitialized && !initScene()) return;
+      if (missionCompleted) {
+        resetMission();
+      }
+      if (!missionRunning) {
+        missionRunning = true;
+        missionLastTime = performance.now();
+        showToast('Autonomous NIDAR Mission started (visual simulation only).');
+      }
+      updateMissionUI();
+    }
+
+    function pauseMission() {
+      if (missionRunning) {
+        missionRunning = false;
+        showToast('Mission simulation paused.');
+      }
+      updateMissionUI();
+    }
+
+    function cycleMissionSpeed() {
+      missionSpeed = missionSpeed === 1 ? 2 : missionSpeed === 2 ? 4 : 1;
+      const btn = document.getElementById('btnMissionSpeed');
+      if (btn) btn.textContent = `${missionSpeed}x`;
+    }
+
+    function toggleMissionFollow() {
+      missionFollowCam = !missionFollowCam;
+      const btn = document.getElementById('btnCamFollow');
+      if (btn) {
+        btn.textContent = missionFollowCam ? 'Follow' : 'Free';
+        btn.className = missionFollowCam
+          ? 'btn-studio px-2 py-1.5 rounded-xl bg-slate-900 text-white text-[10px] font-semibold'
+          : 'btn-studio px-2 py-1.5 rounded-xl bg-slate-900/10 text-slate-800 text-[10px] font-semibold';
+      }
+    }
+
+    function resetMission() {
+      if (!isInitialized && !initScene()) return;
+      missionRunning = false;
+      missionCompleted = false;
+      missionElapsedSec = 0;
+      missionSegmentIdx = 0;
+      missionSegmentT = 0;
+      lidarMapHits = [];
+      droneTrail2D = [];
+      missionTrailPoints = [];
+      if (missionTrailLine) {
+        missionTrailLine.geometry.setFromPoints([]);
+      }
+
+      missionSurvivors.forEach((s) => {
+        s.detected = false;
+        s.beaconRing.material.color.setHex(0xf59e0b);
+      });
+
+      if (missionWaypoints.length > 0 && vehicleGroup) {
+        const startWp = missionWaypoints[0];
+        vehicleGroup.position.set(startWp.x, startWp.y, startWp.z);
+        vehicleGroup.rotation.set(0, Math.PI, 0); // Nose (+Z) facing North (-Z) into portal
+
+        if (camera && controls) {
+          camera.position.set(startWp.x + 2600, 3200, startWp.z + 3200);
+          controls.target.set(startWp.x, 400, startWp.z - 1200);
+          controls.update();
+        }
+      }
+
+      updateLidarAndMap();
+      updateMissionUI();
+    }
+
+    function updateMissionUI() {
+      const btnStart = document.getElementById('btnMissionStart');
+      const btnPause = document.getElementById('btnMissionPause');
+      if (btnStart && btnPause) {
+        btnStart.textContent = missionCompleted ? 'Replay' : 'Start';
+        btnStart.className = missionRunning
+          ? 'btn-studio flex-1 px-2 py-1.5 rounded-xl bg-emerald-600 text-white text-[11px] font-semibold'
+          : 'btn-studio flex-1 px-2 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-[11px] font-semibold';
+        btnPause.className = (!missionRunning && missionElapsedSec > 0 && !missionCompleted)
+          ? 'btn-studio flex-1 px-2 py-1.5 rounded-xl bg-slate-900 text-white text-[11px] font-semibold'
+          : 'btn-studio flex-1 px-2 py-1.5 rounded-xl bg-slate-900/10 hover:bg-slate-900/20 text-slate-800 text-[11px] font-semibold';
+      }
+
+      const mins = Math.floor(missionElapsedSec / 60);
+      const secs = Math.floor(missionElapsedSec % 60);
+      const timerEl = document.getElementById('gcsTimer');
+      if (timerEl) {
+        timerEl.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+      }
+
+      const found = missionSurvivors.filter((s) => s.detected);
+      const survEl = document.getElementById('gcsSurvivors');
+      if (survEl) survEl.textContent = `${found.length} / ${missionSurvivors.length}`;
+
+      const currentWp = missionWaypoints[Math.min(missionSegmentIdx, missionWaypoints.length - 1)] || { phase: 'STAGING' };
+      const phaseEl = document.getElementById('gcsPhaseBadge');
+      if (phaseEl) phaseEl.textContent = missionCompleted ? 'COMPLETE' : currentWp.phase;
+
+      if (vehicleGroup) {
+        const gridEl = document.getElementById('gcsGridCell');
+        if (gridEl) {
+          gridEl.textContent = `GRID: ${worldToGridLabel(vehicleGroup.position.x, vehicleGroup.position.z)}`;
+        }
+        const posEl = document.getElementById('gcsPosition');
+        if (posEl) {
+          const px = (vehicleGroup.position.x / 1000).toFixed(2);
+          const py = (vehicleGroup.position.y / 1000).toFixed(2);
+          const pz = (vehicleGroup.position.z / 1000).toFixed(2);
+          posEl.textContent = `X:${px}  Y:${py}  Z:${pz}`;
+        }
+      }
+
+      const logEl = document.getElementById('gcsSurvivorLog');
+      if (logEl) {
+        if (found.length === 0) {
+          logEl.innerHTML = '<span>None detected yet</span>';
+        } else {
+          logEl.innerHTML = found
+            .map((s) => `<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 font-semibold">S${s.id}: ${s.label}</span>`)
+            .join('');
+        }
+      }
+    }
+
+    /**
+     * 2D ray-segment intersection for simulated 360° RPLIDAR rangefinding.
+     */
+    function castRay2D(ox, oz, dx, dz, maxRange) {
+      let closest = maxRange;
+      for (let i = 0; i < missionWalls2D.length; i++) {
+        const w = missionWalls2D[i];
+        const sx = w.x2 - w.x1;
+        const sz = w.z2 - w.z1;
+        const denom = dx * sz - dz * sx;
+        if (Math.abs(denom) < 1e-6) continue;
+        const qpx = w.x1 - ox;
+        const qpz = w.z1 - oz;
+        const t = (qpx * sz - qpz * sx) / denom;
+        const u = (qpx * dz - qpz * dx) / denom;
+        if (t > 0 && t < closest && u >= 0 && u <= 1) {
+          closest = t;
+        }
+      }
+      return closest;
+    }
+
+    function updateLidarAndMap() {
+      if (!vehicleGroup || !lidarRaysLine) return;
+
+      const ox = vehicleGroup.position.x;
+      const oy = vehicleGroup.position.y + 284; // Exact height of RPLIDAR_Optical_Window
+      const oz = vehicleGroup.position.z;
+      const maxRange = 3600; // 3.6 m simulated indoor RPLIDAR range
+      const rayCount = 48;
+      const posAttr = lidarRaysLine.geometry.attributes.position;
+
+      for (let i = 0; i < rayCount; i++) {
+        const angle = (i / rayCount) * Math.PI * 2 + vehicleGroup.rotation.y;
+        const dx = Math.sin(angle);
+        const dz = Math.cos(angle);
+        const dist = castRay2D(ox, oz, dx, dz, maxRange);
+        const hx = ox + dx * dist;
+        const hz = oz + dz * dist;
+
+        posAttr.setXYZ(i * 2, ox, oy, oz);
+        posAttr.setXYZ(i * 2 + 1, hx, oy, hz);
+
+        // Record hit points into 2D SLAM occupancy buffer when hitting a wall/obstacle
+        if (missionRunning && dist < maxRange - 25 && i % 2 === 0) {
+          if (lidarMapHits.length < 3200) {
+            lidarMapHits.push({ x: hx, z: hz });
+          }
+        }
+      }
+      posAttr.needsUpdate = true;
+
+      // Record 2D and 3D explored route trail
+      if (missionRunning) {
+        const last = droneTrail2D[droneTrail2D.length - 1];
+        if (!last || Math.hypot(ox - last.x, oz - last.z) > 150) {
+          droneTrail2D.push({ x: ox, z: oz });
+          missionTrailPoints.push(new THREE.Vector3(ox, vehicleGroup.position.y + 160, oz));
+          if (missionTrailLine && missionTrailPoints.length > 1) {
+            missionTrailLine.geometry.setFromPoints(missionTrailPoints);
+          }
+        }
+      }
+
+      // Check autonomous survivor detection within 1250 mm proximity
+      let newlyFound = false;
+      missionSurvivors.forEach((s) => {
+        if (!s.detected && Math.hypot(ox - s.x, oz - s.z) < 1250 && vehicleGroup.position.y > 400) {
+          s.detected = true;
+          s.beaconRing.material.color.setHex(0x10b981);
+          newlyFound = true;
+          showToast(`Survivor S${s.id} detected & tagged at Grid ${s.label}`);
+        }
+      });
+      if (newlyFound) updateMissionUI();
+
+      drawSlamMapCanvas(ox, oz);
+    }
+
+    function drawSlamMapCanvas(droneX, droneZ) {
+      const canvas = document.getElementById('slamMapCanvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const W = canvas.width;
+      const H = canvas.height;
+
+      // Clear background
+      ctx.fillStyle = '#090d16';
+      ctx.fillRect(0, 0, W, H);
+
+      // Map world [-6000..6000] x [-6000..7200] to canvas
+      const mapX = (wx) => ((wx + 6000) / 12000) * W;
+      const mapY = (wz) => ((wz + 6000) / 13200) * H;
+
+      // Faint 6x6 arena grid cells
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= ARENA_GRID; i++) {
+        const gx = mapX(-ARENA_HALF + i * ARENA_CELL);
+        ctx.beginPath();
+        ctx.moveTo(gx, mapY(-ARENA_HALF));
+        ctx.lineTo(gx, mapY(ARENA_HALF));
+        ctx.stroke();
+
+        const gz = mapY(-ARENA_HALF + i * ARENA_CELL);
+        ctx.beginPath();
+        ctx.moveTo(mapX(-ARENA_HALF), gz);
+        ctx.lineTo(mapX(ARENA_HALF), gz);
+        ctx.stroke();
+      }
+
+      // Draw explored drone path
+      if (droneTrail2D.length > 1) {
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(mapX(droneTrail2D[0].x), mapY(droneTrail2D[0].z));
+        for (let i = 1; i < droneTrail2D.length; i++) {
+          ctx.lineTo(mapX(droneTrail2D[i].x), mapY(droneTrail2D[i].z));
+        }
+        ctx.stroke();
+      }
+
+      // Draw mapped RPLIDAR wall hits
+      ctx.fillStyle = '#34d399';
+      for (let i = 0; i < lidarMapHits.length; i++) {
+        const pt = lidarMapHits[i];
+        ctx.fillRect(mapX(pt.x) - 1, mapY(pt.z) - 1, 2, 2);
+      }
+
+      // Draw tagged survivors on map
+      missionSurvivors.forEach((s) => {
+        if (!s.detected) return;
+        const sx = mapX(s.x);
+        const sy = mapY(s.z);
+        ctx.fillStyle = '#f97316';
+        ctx.beginPath();
+        ctx.arc(sx, sy, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fef3c7';
+        ctx.font = 'bold 8px monospace';
+        ctx.fillText(s.label, sx + 5, sy + 3);
+      });
+
+      // Draw drone icon + heading arrow
+      const dx = mapX(droneX);
+      const dy = mapY(droneZ);
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(dx, dy, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    function renderOnboardCameraFeed() {
+      if (!renderer || !scene || !onboardCamera || !onboardRT || !vehicleGroup) return;
+      const canvas = document.getElementById('onboardCamCanvas');
+      if (!canvas) return;
+
+      // Position onboard camera at the drone's Front_Camera_Lens
+      const camOffset = new THREE.Vector3(0, 165, 148).applyAxisAngle(new THREE.Vector3(0, 1, 0), vehicleGroup.rotation.y);
+      const lookOffset = new THREE.Vector3(0, 120, 950).applyAxisAngle(new THREE.Vector3(0, 1, 0), vehicleGroup.rotation.y);
+      onboardCamera.position.copy(vehicleGroup.position).add(camOffset);
+      onboardCamera.lookAt(vehicleGroup.position.clone().add(lookOffset));
+
+      // Hide LIDAR lines briefly for clean optical feed
+      const prevLidarVis = lidarRaysLine ? lidarRaysLine.visible : false;
+      if (lidarRaysLine) lidarRaysLine.visible = false;
+
+      renderer.setRenderTarget(onboardRT);
+      renderer.render(scene, onboardCamera);
+      renderer.readRenderTargetPixels(onboardRT, 0, 0, 240, 140, onboardPixels);
+      renderer.setRenderTarget(null);
+
+      if (lidarRaysLine) lidarRaysLine.visible = prevLidarVis;
+
+      // Blit flipped WebGL pixels onto 2D canvas
+      const ctx = canvas.getContext('2d');
+      const imgData = ctx.createImageData(240, 140);
+      for (let y = 0; y < 140; y++) {
+        const srcRow = (139 - y) * 240 * 4;
+        const dstRow = y * 240 * 4;
+        imgData.data.set(onboardPixels.subarray(srcRow, srcRow + 240 * 4), dstRow);
+      }
+      ctx.putImageData(imgData, 0, 0);
+
+      // Subtle HUD crosshair overlay on onboard camera feed
+      ctx.strokeStyle = 'rgba(16, 185, 129, 0.65)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(110, 70); ctx.lineTo(130, 70);
+      ctx.moveTo(120, 60); ctx.lineTo(120, 80);
+      ctx.stroke();
+    }
+
+    function stepMissionSimulation(now) {
+      if (!missionRunning || missionCompleted || !vehicleGroup) return;
+      const rawDt = Math.min((now - missionLastTime) / 1000, 0.08);
+      missionLastTime = now;
+      const dt = rawDt * missionSpeed;
+      missionElapsedSec = Math.min(MISSION_MAX_SEC, missionElapsedSec + dt);
+
+      const fromWp = missionWaypoints[missionSegmentIdx];
+      const toWp = missionWaypoints[missionSegmentIdx + 1];
+      if (!toWp) {
+        missionCompleted = true;
+        missionRunning = false;
+        updateMissionUI();
+        showToast('Autonomous mission complete: Returned through A1 & landed.');
+        return;
+      }
+
+      const dist = Math.hypot(toWp.x - fromWp.x, toWp.y - fromWp.y, toWp.z - fromWp.z);
+      const speedMmPerSec = (fromWp.y !== toWp.y) ? 620 : 1250; // Takeoff/landing vs cruise speed
+      const segDuration = Math.max(0.25, dist / speedMmPerSec);
+      missionSegmentT += dt / segDuration;
+
+      if (missionSegmentT >= 1) {
+        missionSegmentT = 0;
+        missionSegmentIdx++;
+        if (missionSegmentIdx >= missionWaypoints.length - 1) {
+          const finalWp = missionWaypoints[missionWaypoints.length - 1];
+          vehicleGroup.position.set(finalWp.x, finalWp.y, finalWp.z);
+          missionCompleted = true;
+          missionRunning = false;
+          updateLidarAndMap();
+          updateMissionUI();
+          showToast('Autonomous mission complete: All 6 survivors tagged & returned to pad.');
+          return;
+        }
+      }
+
+      const curA = missionWaypoints[missionSegmentIdx];
+      const curB = missionWaypoints[missionSegmentIdx + 1];
+      const t = Math.min(1, Math.max(0, missionSegmentT));
+
+      // Smooth position interpolation
+      const nx = curA.x + (curB.x - curA.x) * t;
+      const ny = curA.y + (curB.y - curA.y) * t + (curA.y > 500 ? Math.sin(now * 0.004) * 14 : 0);
+      const nz = curA.z + (curB.z - curA.z) * t;
+      vehicleGroup.position.set(nx, ny, nz);
+
+      // Smooth yaw alignment toward travel direction
+      const hdx = curB.x - curA.x;
+      const hdz = curB.z - curA.z;
+      if (Math.hypot(hdx, hdz) > 20) {
+        const targetYaw = Math.atan2(hdx, hdz);
+        let diff = targetYaw - vehicleGroup.rotation.y;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        vehicleGroup.rotation.y += diff * Math.min(1, dt * 5.0);
+      }
+
+      // Smooth chase camera when Follow is active
+      if (missionFollowCam && camera && controls) {
+        const desiredTarget = new THREE.Vector3(nx, ny + 120, nz);
+        controls.target.lerp(desiredTarget, 0.08);
+        const desiredCam = new THREE.Vector3(nx + 2100, ny + 2600, nz + 2400);
+        camera.position.lerp(desiredCam, 0.04);
+      }
+
+      updateLidarAndMap();
+      updateMissionUI();
+    }
+
+    // =========================================================================
+    // MAIN ANIMATION LOOP
+    // =========================================================================
+    function animate(now = performance.now()) {
+      requestAnimationFrame(animate);
+      if (!renderer || !scene || !camera) return;
+
+      frameCounter++;
+
+      // Spin propellers in CAD preview (when toggled) or during active flight
+      const inFlight = (appMode === 'mission' && missionRunning && vehicleGroup && vehicleGroup.position.y > 20);
+      if (spinPropsEnabled || inFlight) {
+        const spinRate = inFlight ? 0.55 : 0.28;
+        propellerGroups.forEach((p) => {
+          p.rotation.y += spinRate * (p.userData.spinDir || 1);
+        });
+      }
+
+      if (appMode === 'mission') {
+        stepMissionSimulation(now);
+        if (frameCounter % 3 === 0) {
+          renderOnboardCameraFeed();
+        }
+      } else {
+        stepExplodeAnimation(now);
+      }
+
+      stepDisplayModeFade(now);
+
+      if (controls) controls.update();
+      renderer.render(scene, camera);
+
+      if (appMode === 'cad') {
+        updateExplodeLabels();
+      }
+    }
+
+    // =========================================================================
+    // VEHICLE-ONLY GEOMETRY COLLECTION FOR EXPORTS
+    // Strictly excludes studioGroup, missionArenaGroup, lights, and shadows.
+    // Always exports in the ASSEMBLED position regardless of Exploded View.
+    // =========================================================================
+    function collectVehiclePartsWorldSpace() {
+      if (!vehicleGroup) return [];
+      // Temporarily reset vehicle transform & exploded offsets to assembled CAD origin (0,0,0)
+      const savedPos = vehicleGroup.position.clone();
+      const savedRot = vehicleGroup.rotation.clone();
+      const savedExplode = explodeProgress;
+      applyExplodePositions(0);
+      vehicleGroup.position.set(0, 0, 0);
+      vehicleGroup.rotation.set(0, 0, 0);
+      vehicleGroup.updateMatrixWorld(true);
+
+      const parts = [];
+      allVehicleMeshes.forEach((mesh) => {
+        const srcGeo = mesh.geometry;
+        const nonIndexed = srcGeo.index ? srcGeo.toNonIndexed() : srcGeo.clone();
+        nonIndexed.applyMatrix4(mesh.matrixWorld);
+
+        const pos = nonIndexed.attributes.position;
+        const triangles = [];
+        const vA = new THREE.Vector3();
+        const vB = new THREE.Vector3();
+        const vC = new THREE.Vector3();
+        const cb = new THREE.Vector3();
+        const ab = new THREE.Vector3();
+
+        for (let i = 0; i < pos.count; i += 3) {
+          vA.fromBufferAttribute(pos, i);
+          vB.fromBufferAttribute(pos, i + 1);
+          vC.fromBufferAttribute(pos, i + 2);
+          cb.subVectors(vC, vB);
+          ab.subVectors(vA, vB);
+          cb.cross(ab);
+          const len = cb.length();
+          if (len < 1e-8) continue;
+          cb.divideScalar(len);
+          triangles.push({
+            n: [cb.x, cb.y, cb.z],
+            a: [vA.x, vA.y, vA.z],
+            b: [vB.x, vB.y, vB.z],
+            c: [vC.x, vC.y, vC.z]
+          });
+        }
+
+        const c = (mesh.userData && mesh.userData.baseColor)
+          ? mesh.userData.baseColor
+          : (mesh.material && mesh.material.color ? mesh.material.color : new THREE.Color(0xcccccc));
+        parts.push({
+          name: mesh.name || 'Vehicle_Part',
+          color: [c.r, c.g, c.b],
+          triangles
+        });
+        nonIndexed.dispose();
+      });
+      // Restore vehicle transform & exploded view state after export collection
+      applyExplodePositions(savedExplode);
+      vehicleGroup.position.copy(savedPos);
+      vehicleGroup.rotation.copy(savedRot);
+      vehicleGroup.updateMatrixWorld(true);
+      return parts;
+    }
+
+    function triggerDownload(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    }
+
+    // =========================================================================
+    // BINARY STL EXPORTER (VEHICLE ONLY, MILLIMETERS)
+    // =========================================================================
+    function downloadSTL() {
+      if (!isInitialized && !initScene()) return;
+      try {
+        showToast('Generating binary STL (vehicle only, mm)...');
+        const parts = collectVehiclePartsWorldSpace();
+        let totalTris = 0;
+        parts.forEach((p) => (totalTris += p.triangles.length));
+
+        const bufferLength = 84 + totalTris * 50;
+        const arrayBuffer = new ArrayBuffer(bufferLength);
+        const view = new DataView(arrayBuffer);
+
+        // 80-byte ASCII header
+        const header = 'NIDAR AirMouse Biomorphic Hybrid Drone (mm) - Vehicle Only';
+        for (let i = 0; i < 80; i++) {
+          view.setUint8(i, i < header.length ? header.charCodeAt(i) : 32);
+        }
+        view.setUint32(80, totalTris, true);
+
+        let offset = 84;
+        parts.forEach((p) => {
+          for (let i = 0; i < p.triangles.length; i++) {
+            const tri = p.triangles[i];
+            view.setFloat32(offset, tri.n[0], true); offset += 4;
+            view.setFloat32(offset, tri.n[1], true); offset += 4;
+            view.setFloat32(offset, tri.n[2], true); offset += 4;
+            view.setFloat32(offset, tri.a[0], true); offset += 4;
+            view.setFloat32(offset, tri.a[1], true); offset += 4;
+            view.setFloat32(offset, tri.a[2], true); offset += 4;
+            view.setFloat32(offset, tri.b[0], true); offset += 4;
+            view.setFloat32(offset, tri.b[1], true); offset += 4;
+            view.setFloat32(offset, tri.b[2], true); offset += 4;
+            view.setFloat32(offset, tri.c[0], true); offset += 4;
+            view.setFloat32(offset, tri.c[1], true); offset += 4;
+            view.setFloat32(offset, tri.c[2], true); offset += 4;
+            view.setUint16(offset, 0, true); offset += 2;
+          }
+        });
+
+        const blob = new Blob([arrayBuffer], { type: 'application/octet-stream' });
+        triggerDownload(blob, 'nidar_airmouse_drone.stl');
+        showToast(`Downloaded nidar_airmouse_drone.stl (${totalTris.toLocaleString()} triangles, mm).`);
+      } catch (err) {
+        console.error('STL export error:', err);
+        showToast('STL export failed: ' + err.message);
+      }
+    }
+
+    // =========================================================================
+    // ISO 10303-21 STEP AP214 EXPORTER (FACETED_BREP WITH NAMED SOLIDS & COLORS)
+    // =========================================================================
+    function downloadSTEP() {
+      if (!isInitialized && !initScene()) return;
+      try {
+        showToast('Generating STEP AP214 assembly (named solids & RGB colors, mm)...');
+        const parts = collectVehiclePartsWorldSpace();
+        const lines = [];
+        let id = 1;
+        const nextId = () => id++;
+        const fmt = (n) => Number(n.toFixed(4));
+
+        lines.push('ISO-10303-21;');
+        lines.push('HEADER;');
+        lines.push("FILE_DESCRIPTION(('NIDAR AirMouse Biomorphic Hybrid Drone - Faceted B-Rep Assembly (mm)'),'2;1');");
+        lines.push(`FILE_NAME('nidar_airmouse_drone.step','${new Date().toISOString().split('.')[0]}',('NIDAR Flight Lab'),('NIDAR'),'Browser AP214 Generator','','');`);
+        lines.push("FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));");
+        lines.push('ENDSEC;');
+        lines.push('DATA;');
+
+        // Core AP214 product & millimeter unit context
+        const appCtx = nextId(); lines.push(`#${appCtx}=APPLICATION_CONTEXT('core data for automotive mechanical design processes');`);
+        const appProto = nextId(); lines.push(`#${appProto}=APPLICATION_PROTOCOL_DEFINITION('international standard','automotive_design',2000,#${appCtx});`);
+        const prodCtx = nextId(); lines.push(`#${prodCtx}=PRODUCT_CONTEXT('',#${appCtx},'mechanical');`);
+        const prod = nextId(); lines.push(`#${prod}=PRODUCT('NIDAR_AirMouse','NIDAR AirMouse Biomorphic Hybrid Drone','',(#${prodCtx}));`);
+        const prodForm = nextId(); lines.push(`#${prodForm}=PRODUCT_DEFINITION_FORMATION('1','',#${prod});`);
+        const defCtx = nextId(); lines.push(`#${defCtx}=PRODUCT_DEFINITION_CONTEXT('part definition',#${appCtx},'design');`);
+        const prodDef = nextId(); lines.push(`#${prodDef}=PRODUCT_DEFINITION('design','',#${prodForm},#${defCtx});`);
+        const prodShape = nextId(); lines.push(`#${prodShape}=PRODUCT_DEFINITION_SHAPE('','',#${prodDef});`);
+
+        const lenUnit = nextId(); lines.push(`#${lenUnit}=(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.MILLI.,.METRE.));`);
+        const angUnit = nextId(); lines.push(`#${angUnit}=(NAMED_UNIT(*)PLANE_ANGLE_UNIT()SI_UNIT($,.RADIAN.));`);
+        const solUnit = nextId(); lines.push(`#${solUnit}=(NAMED_UNIT(*)SI_UNIT($,.STERADIAN.)SOLID_ANGLE_UNIT());`);
+        const uncert = nextId(); lines.push(`#${uncert}=UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(0.01),#${lenUnit},'distance_accuracy_value','mm');`);
+        const geomCtx = nextId(); lines.push(`#${geomCtx}=(GEOMETRIC_REPRESENTATION_CONTEXT(3)GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((#${uncert}))GLOBAL_UNIT_ASSIGNED_CONTEXT((#${lenUnit},#${angUnit},#${solUnit}))REPRESENTATION_CONTEXT('3D','Millimeter CAD Context'));`);
+
+        const originPt = nextId(); lines.push(`#${originPt}=CARTESIAN_POINT('',(0.,0.,0.));`);
+        const axisZ = nextId(); lines.push(`#${axisZ}=DIRECTION('',(0.,0.,1.));`);
+        const axisX = nextId(); lines.push(`#${axisX}=DIRECTION('',(1.,0.,0.));`);
+        const placement = nextId(); lines.push(`#${placement}=AXIS2_PLACEMENT_3D('',#${originPt},#${axisZ},#${axisX});`);
+
+        const brepIds = [];
+        const styledIds = [];
+
+        parts.forEach((part) => {
+          if (part.triangles.length === 0) return;
+
+          // Vertex deduplication per part for cleaner STEP topology
+          const ptMap = new Map();
+          const getPtId = (v) => {
+            const key = `${fmt(v[0])},${fmt(v[1])},${fmt(v[2])}`;
+            if (ptMap.has(key)) return ptMap.get(key);
+            const pid = nextId();
+            lines.push(`#${pid}=CARTESIAN_POINT('',(${fmt(v[0])},${fmt(v[1])},${fmt(v[2])}));`);
+            ptMap.set(key, pid);
+            return pid;
+          };
+
+          const faceIds = [];
+          for (let i = 0; i < part.triangles.length; i++) {
+            const tri = part.triangles[i];
+            const p1 = getPtId(tri.a);
+            const p2 = getPtId(tri.b);
+            const p3 = getPtId(tri.c);
+            if (p1 === p2 || p2 === p3 || p3 === p1) continue;
+
+            const loopId = nextId();
+            lines.push(`#${loopId}=POLY_LOOP('',(#${p1},#${p2},#${p3}));`);
+            const boundId = nextId();
+            lines.push(`#${boundId}=FACE_OUTER_BOUND('',#${loopId},.T.);`);
+
+            const nDir = nextId();
+            lines.push(`#${nDir}=DIRECTION('',(${fmt(tri.n[0])},${fmt(tri.n[1])},${fmt(tri.n[2])}));`);
+            const refVec = new THREE.Vector3(tri.b[0] - tri.a[0], tri.b[1] - tri.a[1], tri.b[2] - tri.a[2]).normalize();
+            const rDir = nextId();
+            lines.push(`#${rDir}=DIRECTION('',(${fmt(refVec.x)},${fmt(refVec.y)},${fmt(refVec.z)}));`);
+            const axId = nextId();
+            lines.push(`#${axId}=AXIS2_PLACEMENT_3D('',#${p1},#${nDir},#${rDir});`);
+            const planeId = nextId();
+            lines.push(`#${planeId}=PLANE('',#${axId});`);
+            const faceId = nextId();
+            lines.push(`#${faceId}=ADVANCED_FACE('',(#${boundId}),#${planeId},.T.);`);
+            faceIds.push(`#${faceId}`);
+          }
+
+          if (faceIds.length === 0) return;
+          const safeName = part.name.replace(/'/g, '');
+          const shellId = nextId();
+          lines.push(`#${shellId}=CLOSED_SHELL('${safeName}',(${faceIds.join(',')}));`);
+          const brepId = nextId();
+          lines.push(`#${brepId}=FACETED_BREP('${safeName}',#${shellId});`);
+          brepIds.push(`#${brepId}`);
+
+          // Attach AP214 RGB color to this named solid
+          const colId = nextId();
+          lines.push(`#${colId}=COLOUR_RGB('${safeName}_Color',${fmt(part.color[0])},${fmt(part.color[1])},${fmt(part.color[2])});`);
+          const fillCol = nextId();
+          lines.push(`#${fillCol}=FILL_AREA_STYLE_COLOUR('',#${colId});`);
+          const fillStyle = nextId();
+          lines.push(`#${fillStyle}=FILL_AREA_STYLE('',(#${fillCol}));`);
+          const surfFill = nextId();
+          lines.push(`#${surfFill}=SURFACE_STYLE_FILL_AREA(#${fillStyle});`);
+          const surfSide = nextId();
+          lines.push(`#${surfSide}=SURFACE_SIDE_STYLE('',(#${surfFill}));`);
+          const surfUsage = nextId();
+          lines.push(`#${surfUsage}=SURFACE_STYLE_USAGE(.BOTH.,#${surfSide});`);
+          const presAssign = nextId();
+          lines.push(`#${presAssign}=PRESENTATION_STYLE_ASSIGNMENT((#${surfUsage}));`);
+          const styledItem = nextId();
+          lines.push(`#${styledItem}=STYLED_ITEM('',(#${presAssign}),#${brepId});`);
+          styledIds.push(`#${styledItem}`);
+        });
+
+        const shapeRep = nextId();
+        lines.push(`#${shapeRep}=FACETED_BREP_SHAPE_REPRESENTATION('NIDAR_AirMouse_Assembly',(#${placement},${brepIds.join(',')}),#${geomCtx});`);
+        const shapeRel = nextId();
+        lines.push(`#${shapeRel}=SHAPE_DEFINITION_REPRESENTATION(#${prodShape},#${shapeRep});`);
+        const mechPres = nextId();
+        lines.push(`#${mechPres}=MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_REPRESENTATION('',(${styledIds.join(',')}),#${geomCtx});`);
+
+        lines.push('ENDSEC;');
+        lines.push('END-ISO-10303-21;');
+
+        const blob = new Blob([lines.join('\n')], { type: 'application/step;charset=utf-8' });
+        triggerDownload(blob, 'nidar_airmouse_drone.step');
+        showToast(`Downloaded nidar_airmouse_drone.step (${brepIds.length} named solids, AP214 faceted B-Rep).`);
+      } catch (err) {
+        console.error('STEP export error:', err);
+        showToast('STEP export failed: ' + err.message);
+      }
+    }
+
+    // =========================================================================
+    // BOOTSTRAP: INITIALIZE IMMEDIATELY WHEN DOM IS READY (NO RACE CONDITION)
+    // =========================================================================
+    function bootApp() {
+      initScene();
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', bootApp);
+    } else {
+      bootApp();
+    }
+    window.addEventListener('load', bootApp);
+  </script>
+</body>
+</html>
