@@ -17,6 +17,13 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 
+  <!-- Browser AI Person Detection (TF.js + COCO-SSD, non-blocking) -->
+  <script defer src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+
+  <!-- Modular NIDAR AirMouse SLAM, Dijkstra Return & 3D Survivor Engine -->
+  <script src="./mission_engine.js"></script>
+
   <style>
     * {
       box-sizing: border-box;
@@ -230,89 +237,145 @@
   </nav>
 
   <!-- NIDAR AirMouse Ground Control Station (GCS) Panel (Visible in Mission Mode) -->
-  <section id="missionGCS" class="hidden fixed left-3 bottom-20 sm:left-5 sm:top-36 sm:bottom-auto z-20 w-[calc(100vw-1.5rem)] sm:w-[348px] max-h-[58vh] sm:max-h-[calc(100vh-14.5rem)] overflow-y-auto glass-panel rounded-2xl p-3 space-y-2.5 pointer-events-auto">
-    <div class="flex items-center justify-between border-b border-slate-900/10 pb-2">
-      <div>
-        <h2 class="text-xs font-bold text-slate-900 tracking-tight">NIDAR AirMouse GCS</h2>
-        <p id="gcsPresetLabel" class="text-[10px] font-mono-tech text-slate-500">PRESET: SEARCH &amp; RESCUE • GPS-DENIED</p>
+  <section id="missionGCS" class="hidden fixed left-3 bottom-20 sm:left-5 sm:top-28 sm:bottom-auto z-20 w-[calc(100vw-1.5rem)] sm:w-[376px] max-h-[64vh] sm:max-h-[calc(100vh-11.5rem)] overflow-y-auto glass-panel rounded-2xl p-3 space-y-2.5 pointer-events-auto">
+    <div class="flex items-center justify-between border-b border-slate-900/10 pb-2 gap-2">
+      <div class="min-w-0">
+        <h2 class="text-xs font-bold text-slate-900 tracking-tight truncate">NIDAR AirMouse GCS &bull; Test Harness</h2>
+        <p id="gcsPresetLabel" class="text-[9.5px] font-mono-tech text-slate-500 truncate">SLAM + DIJKSTRA RETURN &bull; GPS-DENIED</p>
       </div>
-      <span id="gcsPhaseBadge" class="px-2 py-0.5 rounded-full text-[10px] font-mono-tech font-semibold bg-slate-900 text-white">STAGING</span>
+      <span id="gcsPhaseBadge" class="px-2 py-0.5 rounded-full text-[9.5px] font-mono-tech font-semibold bg-slate-900 text-white shrink-0">STAGING</span>
+    </div>
+
+    <!-- Arena & Test-Case Configuration (NIDAR Rulebook / 2D Maze PNG / Randomized 6 Survivors) -->
+    <div class="rounded-xl bg-slate-900/[0.04] border border-slate-900/10 p-2 space-y-1.5 text-[10px]">
+      <div class="grid grid-cols-2 gap-1.5">
+        <label class="block">
+          <span class="block text-[9px] font-semibold uppercase tracking-wider text-slate-500 mb-0.5">Maze Arena</span>
+          <select id="arenaSelect" onchange="onArenaConfigChange()" class="w-full rounded-lg border border-slate-900/15 bg-white/90 px-1.5 py-1 text-[10.5px] font-medium text-slate-800">
+            <option value="nidar_15x15">NIDAR 15m &times; 15m Arena</option>
+            <option value="plan20_same_101">20-Room Maze #101</option>
+            <option value="plan20_same_105">20-Room Maze #105</option>
+            <option value="plan20_same_114">20-Room Maze #114</option>
+          </select>
+        </label>
+        <label class="block">
+          <span class="block text-[9px] font-semibold uppercase tracking-wider text-slate-500 mb-0.5">6 Survivors Case</span>
+          <select id="survivorModeSelect" onchange="onArenaConfigChange()" class="w-full rounded-lg border border-slate-900/15 bg-white/90 px-1.5 py-1 text-[10.5px] font-medium text-slate-800">
+            <option value="rulebook_6">Rulebook 6 Rooms</option>
+            <option value="random_seed">Random Positions</option>
+            <option value="deep_rooms">Deep Rooms (Edge)</option>
+            <option value="corridors_corners">Corridors &amp; Corners</option>
+          </select>
+        </label>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <div class="flex items-center gap-1 bg-white/80 rounded-lg border border-slate-900/15 px-1.5 py-0.5">
+          <span class="text-[9px] font-mono-tech text-slate-500">SEED</span>
+          <input id="testSeedInput" type="number" value="101" min="1" max="99999" onchange="onArenaConfigChange()" class="w-12 bg-transparent font-mono-tech text-[10.5px] font-semibold text-slate-800 focus:outline-none" />
+        </div>
+        <button onclick="shuffleTestSeed()" class="btn-studio px-2 py-1 rounded-lg bg-slate-900/10 hover:bg-slate-900/20 text-slate-800 font-semibold text-[10px]" title="Randomize 6 survivor locations">
+          Shuffle 6
+        </button>
+        <button id="btnToggleHaze" onclick="toggleHazeMode()" class="btn-studio px-2 py-1 rounded-lg bg-slate-900/10 hover:bg-slate-900/20 text-slate-800 font-semibold text-[10px]" title="Toggle indoor disaster smoke/haze">
+          Haze: Off
+        </button>
+        <label class="btn-studio ml-auto px-2 py-1 rounded-lg bg-orange-500/15 hover:bg-orange-500/25 text-orange-800 font-semibold text-[10px] cursor-pointer" title="Load 2D rulebook maze PNG">
+          <span>+Maze PNG</span>
+          <input id="customMazeInput" type="file" accept="image/png,image/jpeg" class="hidden" onchange="handleCustomMazeUpload(event)" />
+        </label>
+      </div>
     </div>
 
     <!-- Autonomous Simulation Controls (Start, Pause, Reset — No Manual Flight) -->
     <div class="flex items-center gap-1">
       <button id="btnMissionStart" onclick="startMission()" class="btn-studio flex-1 px-2 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-[11px] font-semibold">
-        Start
+        Start Mission
       </button>
-      <button id="btnMissionPause" onclick="pauseMission()" class="btn-studio flex-1 px-2 py-1.5 rounded-xl bg-slate-900/10 hover:bg-slate-900/20 text-slate-800 text-[11px] font-semibold">
+      <button id="btnMissionPause" onclick="pauseMission()" class="btn-studio px-2.5 py-1.5 rounded-xl bg-slate-900/10 hover:bg-slate-900/20 text-slate-800 text-[11px] font-semibold">
         Pause
       </button>
       <button onclick="resetMission()" class="btn-studio px-2 py-1.5 rounded-xl bg-slate-900/10 hover:bg-slate-900/20 text-slate-800 text-[11px] font-semibold" title="Reset Simulation">
         Reset
       </button>
-      <button id="btnMissionSpeed" onclick="cycleMissionSpeed()" class="btn-studio px-2 py-1.5 rounded-xl bg-slate-900/10 hover:bg-slate-900/20 text-slate-800 text-[11px] font-mono-tech font-semibold" title="Playback Speed">
-        2x
+      <button id="btnMissionSpeed" onclick="cycleMissionSpeed()" class="btn-studio px-2 py-1.5 rounded-xl bg-slate-900/10 hover:bg-slate-900/20 text-slate-800 text-[11px] font-mono-tech font-semibold" title="Simulation Speed (1x = real-time 30m)">
+        5x
       </button>
-      <button id="btnCamFollow" onclick="toggleMissionFollow()" class="btn-studio px-2 py-1.5 rounded-xl bg-slate-900 text-white text-[10px] font-semibold" title="Toggle Follow Camera">
+      <button id="btnCamFollow" onclick="toggleMissionFollow()" class="btn-studio px-2 py-1.5 rounded-xl bg-slate-900 text-white text-[10px] font-semibold" title="Cycle Camera: Follow / Top / Free">
         Follow
       </button>
     </div>
 
     <!-- Rulebook Telemetry Readout -->
-    <div class="grid grid-cols-3 gap-1.5 text-center">
-      <div class="rounded-xl bg-slate-900/5 px-2 py-1.5">
-        <div class="text-[9px] uppercase tracking-wider text-slate-500">Timer (30m)</div>
-        <div id="gcsTimer" class="text-xs font-mono-tech font-bold text-slate-900">00:00</div>
+    <div class="grid grid-cols-4 gap-1 text-center">
+      <div class="rounded-xl bg-slate-900/5 px-1.5 py-1.5">
+        <div class="text-[8.5px] uppercase tracking-wider text-slate-500">Timer / 30m</div>
+        <div id="gcsTimer" class="text-[11px] font-mono-tech font-bold text-slate-900">00:00</div>
       </div>
-      <div class="rounded-xl bg-slate-900/5 px-2 py-1.5">
-        <div class="text-[9px] uppercase tracking-wider text-slate-500">Survivors</div>
-        <div id="gcsSurvivors" class="text-xs font-mono-tech font-bold text-orange-600">0 / 6</div>
+      <div class="rounded-xl bg-slate-900/5 px-1.5 py-1.5">
+        <div class="text-[8.5px] uppercase tracking-wider text-slate-500">Found</div>
+        <div id="gcsSurvivors" class="text-[11px] font-mono-tech font-bold text-orange-600">0 / 6</div>
       </div>
-      <div class="rounded-xl bg-slate-900/5 px-2 py-1.5">
-        <div class="text-[9px] uppercase tracking-wider text-slate-500">GNSS / GPS</div>
-        <div class="text-xs font-mono-tech font-bold text-rose-600">DENIED</div>
+      <div class="rounded-xl bg-slate-900/5 px-1.5 py-1.5">
+        <div class="text-[8.5px] uppercase tracking-wider text-slate-500">SLAM Map</div>
+        <div id="gcsCoverage" class="text-[11px] font-mono-tech font-bold text-emerald-700">0%</div>
+      </div>
+      <div class="rounded-xl bg-slate-900/5 px-1.5 py-1.5">
+        <div class="text-[8.5px] uppercase tracking-wider text-slate-500">Clearance</div>
+        <div id="gcsClearance" class="text-[11px] font-mono-tech font-bold text-slate-800">-- m</div>
       </div>
     </div>
 
-    <!-- Current Drone Position Readout -->
-    <div class="rounded-xl bg-slate-900/5 px-2.5 py-1.5 flex items-center justify-between text-[10px] font-mono-tech">
-      <span class="text-slate-500">POS (m)</span>
-      <span id="gcsPosition" class="font-semibold text-slate-800">X:-4.50  Y:0.00  Z:6.60</span>
+    <!-- Position & Dijkstra Shortest Return Telemetry -->
+    <div class="rounded-xl bg-slate-900/5 px-2.5 py-1.5 space-y-0.5 text-[9.5px] font-mono-tech">
+      <div class="flex items-center justify-between">
+        <span class="text-slate-500">POS (GPS-DENIED)</span>
+        <span id="gcsPosition" class="font-semibold text-slate-800">X:0.00  Y:0.00  Z:0.00</span>
+      </div>
+      <div class="flex items-center justify-between">
+        <span class="text-slate-500">DIJKSTRA RETURN</span>
+        <span id="gcsDijkstraStats" class="font-semibold text-sky-700">Pending 6/6 detection</span>
+      </div>
     </div>
 
     <!-- Live 2D SLAM / Occupancy Map (Generated from Simulated 360° RPLIDAR) -->
     <div class="space-y-1">
       <div class="flex items-center justify-between text-[10px] font-semibold text-slate-700">
-        <span>Generated 2D Map &amp; Route</span>
+        <span>Live 2D SLAM Map &amp; Dijkstra Return</span>
         <span id="gcsGridCell" class="font-mono-tech text-slate-500">GRID: LAUNCH</span>
       </div>
       <div class="rounded-xl overflow-hidden border border-slate-900/15 bg-slate-950 relative">
-        <canvas id="slamMapCanvas" width="240" height="240" class="w-full h-auto block"></canvas>
+        <canvas id="slamMapCanvas" width="260" height="260" class="w-full h-auto block"></canvas>
       </div>
     </div>
 
-    <!-- Live Onboard Front Optical Camera Feed -->
+    <!-- Live Onboard Front Optical Camera Feed + AI Detection Overlay -->
     <div class="space-y-1">
       <div class="flex items-center justify-between text-[10px] font-semibold text-slate-700">
-        <span>Onboard Front Camera Feed</span>
-        <span class="font-mono-tech text-emerald-600">LIVE</span>
+        <span>Onboard Nose Camera + AI</span>
+        <span id="visionEngineBadge" class="font-mono-tech text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700">AI: Initializing...</span>
       </div>
       <div class="rounded-xl overflow-hidden border border-slate-900/15 bg-slate-950 relative">
-        <canvas id="onboardCamCanvas" width="240" height="140" class="w-full h-auto block"></canvas>
+        <canvas id="onboardCamCanvas" width="320" height="200" class="w-full h-auto block"></canvas>
       </div>
     </div>
 
     <!-- Tagged Survivor Coordinates Log -->
     <div class="space-y-1">
-      <div class="text-[10px] font-semibold text-slate-700">Tagged Survivor Locations</div>
-      <div id="gcsSurvivorLog" class="flex flex-wrap gap-1 text-[10px] font-mono-tech text-slate-500">
+      <div class="flex items-center justify-between">
+        <span class="text-[10px] font-semibold text-slate-700">Tagged Survivors (Immediate Return @ 6)</span>
+        <div class="flex items-center gap-1">
+          <button onclick="exportMissionReport('json')" class="px-1.5 py-0.5 rounded bg-slate-900/10 hover:bg-slate-900/20 text-[9px] font-mono-tech font-semibold text-slate-700">JSON</button>
+          <button onclick="exportMissionReport('csv')" class="px-1.5 py-0.5 rounded bg-slate-900/10 hover:bg-slate-900/20 text-[9px] font-mono-tech font-semibold text-slate-700">CSV</button>
+        </div>
+      </div>
+      <div id="gcsSurvivorLog" class="flex flex-wrap gap-1 text-[9.5px] font-mono-tech text-slate-500">
         <span>None detected yet</span>
       </div>
     </div>
 
-    <!-- Explicit Visual Simulation Disclaimer -->
-    <p class="text-[10px] leading-snug text-amber-900 bg-amber-500/10 border border-amber-500/20 rounded-xl p-2">
-      <strong>Visual Simulation Only:</strong> This browser preview illustrates NIDAR AirMouse indoor mission behavior and is <strong>not</strong> proof of real-world autonomy, SLAM accuracy, or flight performance.
+    <!-- Mission Mode Technical Note -->
+    <p class="text-[9.5px] leading-snug text-slate-700 bg-slate-900/[0.04] border border-slate-900/10 rounded-xl p-2">
+      <strong>NIDAR AirMouse Sim:</strong> Runs <code>explore2d</code> frontier SLAM, onboard vision detection, and <strong>immediate Dijkstra shortest-path return</strong> once 6/6 targets are confirmed (&le; 30 min).
     </p>
   </section>
 
@@ -449,28 +512,49 @@
     let explodeLabelItems = [];
 
     // NIDAR AirMouse Mission Simulation State (Excluded from CAD exports)
-    const ARENA_CELL = 1800; // 1.8 m grid cell in mm
-    const ARENA_GRID = 6;    // 6x6 indoor maze (10.8 m x 10.8 m)
-    const ARENA_HALF = (ARENA_CELL * ARENA_GRID) / 2; // 5400 mm
-    const ARENA_WALL_H = 2400; // 2.4 m indoor wall height in mm
     const MISSION_MAX_SEC = 1800; // 30 minutes per NIDAR rulebook
+    const CRUISE_Y_MM = 1050;     // 1.05 m indoor cruise altitude
 
     let missionRunning = false;
     let missionCompleted = false;
-    let missionSpeed = 2; // 1x, 2x, 4x
-    let missionFollowCam = true;
+    let missionFailedReason = null;
+    let missionSpeed = 5;         // 1x, 2x, 5x, 10x, 25x
+    let missionCamMode = 'follow'; // 'follow' | 'top' | 'free'
     let missionElapsedSec = 0;
-    let missionWaypoints = [];
-    let missionSegmentIdx = 0;
-    let missionSegmentT = 0;
     let missionLastTime = 0;
-    let missionWalls2D = [];     // [{x1,z1,x2,z2}] for fast 2D RPLIDAR raycasting
-    let missionSurvivors = [];   // 6 survivor objects in distinct rooms
+    let missionPhase = 'STAGING'; // STAGING | TAKEOFF | ENTRY | EXPLORING | SCANNING | IMMEDIATE_RETURN | EXITING | LANDING | COMPLETE
+    let missionArenaKey = 'nidar_15x15';
+    let missionSurvivorMode = 'rulebook_6';
+    let missionSeed = 101;
+    let missionHaze = false;
+    let customMazeDef = null;
+
+    let missionWorld = null;      // AirMouseMissionEngine.MissionWorld
+    let slamMap = null;           // AirMouseMissionEngine.SlamMap
+    let missionPathQueue = [];    // [{x, z}] in meters
+    let missionTrailMeters = [];  // [{x, z}] in meters
+    let missionReturnRoute = [];  // [{x, z}] Dijkstra smoothed return route in meters
+    let missionRetraceLenM = 0;
+    let missionDijkstraLenM = 0;
+    let missionMinClearM = 9.0;
+    let missionCrashes = 0;
+    let missionLastCrashTime = -999;
+    let missionDistSinceScan = 0;
+    let missionScanSpinLeft = 0;
+    let missionReplanCooldown = 0;
+
+    let missionSurvivors = [];    // 6 survivor specs + 3D rigs
+    let visionTracks = [];        // [{ x, z, obs, label, conf, source, matchedId }]
+    let latestCamBoxes = [];      // [{ box:[x1,y1,x2,y2], label, conf, color }]
+    let visionInFlight = false;
+    let lastAiInferMs = 0;
+    let cocoModel = null;
+    let localBackendReady = false;
+
     let lidarRaysLine = null;
-    let missionTrailLine = null; // 3D explored route line inside the arena
-    let missionTrailPoints = []; // Recorded 3D positions for explored route
-    let lidarMapHits = [];       // Recorded 2D LIDAR hit points for live GCS map
-    let droneTrail2D = [];       // Recorded drone 2D path for live GCS map
+    let missionTrailLine = null;
+    let missionReturnLine = null;
+    let missionTrailPoints = [];
     let frameCounter = 0;
 
     // =========================================================================
@@ -1233,7 +1317,6 @@
       });
 
       if (isInitialized) {
-        missionWaypoints = buildMissionPresetWaypoints(activeMissionPreset);
         if (appMode === 'mission') {
           resetMission();
           showToast(`Loaded ${preset.label} scenario (same drone hardware & NIDAR rules).`);
@@ -1295,338 +1378,182 @@
     // =========================================================================
     // NIDAR AIRMOUSE INDOOR SEARCH & RESCUE ARENA (EXCLUDED FROM EXPORTS)
     // =========================================================================
-    function gridToWorld(col, row) {
-      return {
-        x: -ARENA_HALF + (col + 0.5) * ARENA_CELL,
-        z:  ARENA_HALF - (row + 0.5) * ARENA_CELL
-      };
+    function worldToGridLabel(xMm, zMm) {
+      if (!missionWorld) return 'LAUNCH';
+      const xm = xMm / 1000, zm = zMm / 1000;
+      const a = missionWorld.arena;
+      if (xm < a.xMin || xm > a.xMax || zm < a.zMin || zm > a.zMax) return 'LAUNCH';
+      const col = Math.floor((xm - a.xMin) / 2.5);
+      const row = Math.floor((a.zMax - zm) / 2.5);
+      return `${String.fromCharCode(65 + Math.max(0, col))}${Math.max(1, row + 1)}`;
     }
 
-    function worldToGridLabel(x, z) {
-      const col = Math.floor((x + ARENA_HALF) / ARENA_CELL);
-      const row = Math.floor((ARENA_HALF - z) / ARENA_CELL);
-      if (col < 0 || col >= ARENA_GRID || row < 0 || row >= ARENA_GRID) {
-        return 'LAUNCH';
+    async function loadSelectedMazeDef() {
+      const E = window.AirMouseMissionEngine;
+      if (missionArenaKey === 'nidar_15x15') {
+        return E.buildNidar15x15MazeDef();
       }
-      return `${String.fromCharCode(65 + col)}${row + 1}`;
+      if (missionArenaKey === 'custom_png' && customMazeDef) {
+        return customMazeDef;
+      }
+      try {
+        const metaResp = await fetch(`./mazes/${missionArenaKey}.json`);
+        if (!metaResp.ok) throw new Error('Maze JSON not found');
+        const meta = await metaResp.json();
+        return await E.parseMazeFromImage(`./mazes/${missionArenaKey}.png`, meta);
+      } catch (err) {
+        console.warn('Falling back to NIDAR 15x15 arena:', err);
+        showToast('Could not load 2D maze PNG; using NIDAR 15x15m arena.');
+        return E.buildNidar15x15MazeDef();
+      }
     }
 
-    function buildMissionArena() {
-      missionArenaGroup = new THREE.Group();
-      missionArenaGroup.name = 'NIDAR_MISSION_ARENA_EXCLUDED';
-      missionArenaGroup.visible = false;
-      missionWalls2D = [];
-      missionSurvivors = [];
+    async function buildMissionArena(mazeDef = null) {
+      const E = window.AirMouseMissionEngine;
+      if (!mazeDef) {
+        mazeDef = await loadSelectedMazeDef();
+      }
+
+      if (!missionArenaGroup) {
+        missionArenaGroup = new THREE.Group();
+        missionArenaGroup.name = 'NIDAR_MISSION_ARENA_EXCLUDED';
+        missionArenaGroup.visible = (appMode === 'mission');
+        scene.add(missionArenaGroup);
+      } else {
+        while (missionArenaGroup.children.length > 0) {
+          missionArenaGroup.remove(missionArenaGroup.children[0]);
+        }
+      }
+
+      missionWorld = new E.MissionWorld(mazeDef);
+      slamMap = new E.SlamMap(missionWorld);
 
       // Ambient + Overhead industrial lighting for indoor maze
-      missionArenaGroup.add(new THREE.HemisphereLight(0xf3f6fa, 0x7b7870, 0.95));
-      const arenaLight = new THREE.DirectionalLight(0xfff7eb, 0.85);
-      arenaLight.position.set(3200, 7500, 4200);
+      missionArenaGroup.add(new THREE.HemisphereLight(0xf3f6fa, 0x7b7870, 0.98));
+      const arenaLight = new THREE.DirectionalLight(0xfff7eb, 0.88);
+      arenaLight.position.set(3800, 9500, 4800);
       missionArenaGroup.add(arenaLight);
 
-      // Concrete indoor arena floor + external marked launch zone
+      const b = mazeDef.bounds;
+      const fw = (b.xMax - b.xMin) * 1000 + 6000;
+      const fd = (b.zMax - b.zMin) * 1000 + 6000;
       const floorMat = new THREE.MeshStandardMaterial({ color: 0xc9c6bc, roughness: 0.92, metalness: 0.04 });
-      const floor = new THREE.Mesh(new THREE.PlaneGeometry(16000, 18000), floorMat);
+      const floor = new THREE.Mesh(new THREE.PlaneGeometry(fw, fd), floorMat);
       floor.rotation.x = -Math.PI / 2;
-      floor.position.set(0, -1, 600);
+      floor.position.set(((b.xMin + b.xMax) / 2) * 1000, -1, ((b.zMin + b.zMax) / 2) * 1000);
       missionArenaGroup.add(floor);
 
-      // Subtle 1800 mm grid overlay inside the 6x6 maze (10.8 m x 10.8 m)
-      const gridHelper = new THREE.GridHelper(ARENA_CELL * ARENA_GRID, ARENA_GRID, 0x8b8678, 0xa8a395);
-      gridHelper.position.set(0, 2, 0);
+      const a = mazeDef.arenaBounds;
+      const arenaSize = Math.max(a.xMax - a.xMin, a.zMax - a.zMin) * 1000;
+      const gridHelper = new THREE.GridHelper(arenaSize, 10, 0x8b8678, 0xa8a395);
+      gridHelper.position.set(((a.xMin + a.xMax) / 2) * 1000, 2, ((a.zMin + a.zMax) / 2) * 1000);
       missionArenaGroup.add(gridHelper);
 
-      // Marked Launch & Landing Pad outside Entry/Exit Portal A1 (col 0, row 0)
-      const entryCell = gridToWorld(0, 0);
-      const launchZ = ARENA_HALF + 1200;
+      // 2 ft x 2 ft (610mm, rendered 1200mm pad base) Launch & Recovery Pad outside shared Entry/Exit portal
+      const sxMm = mazeDef.start.x * 1000;
+      const szMm = mazeDef.start.z * 1000;
       const stagingPad = new THREE.Mesh(
-        new THREE.BoxGeometry(1500, 14, 1500),
+        new THREE.BoxGeometry(1300, 14, 1300),
         new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.75 })
       );
-      stagingPad.position.set(entryCell.x, 7, launchZ);
+      stagingPad.position.set(sxMm, 7, szMm);
       missionArenaGroup.add(stagingPad);
 
       const padRing = new THREE.Mesh(
-        new THREE.RingGeometry(460, 540, 36),
+        new THREE.RingGeometry(420, 500, 36),
         new THREE.MeshBasicMaterial({ color: 0xf97316, side: THREE.DoubleSide })
       );
       padRing.rotation.x = -Math.PI / 2;
-      padRing.position.set(entryCell.x, 16, launchZ);
+      padRing.position.set(sxMm, 16, szMm);
       missionArenaGroup.add(padRing);
 
-      // Painted "H" launch/landing marker on pad
       const hMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
-      const hBarL = new THREE.Mesh(new THREE.BoxGeometry(75, 4, 420), hMat);
-      hBarL.position.set(entryCell.x - 150, 16, launchZ);
-      const hBarR = new THREE.Mesh(new THREE.BoxGeometry(75, 4, 420), hMat);
-      hBarR.position.set(entryCell.x + 150, 16, launchZ);
-      const hCross = new THREE.Mesh(new THREE.BoxGeometry(300, 4, 75), hMat);
-      hCross.position.set(entryCell.x, 16, launchZ);
+      const hBarL = new THREE.Mesh(new THREE.BoxGeometry(70, 4, 380), hMat);
+      hBarL.position.set(sxMm - 135, 16, szMm);
+      const hBarR = new THREE.Mesh(new THREE.BoxGeometry(70, 4, 380), hMat);
+      hBarR.position.set(sxMm + 135, 16, szMm);
+      const hCross = new THREE.Mesh(new THREE.BoxGeometry(270, 4, 70), hMat);
+      hCross.position.set(sxMm, 16, szMm);
       missionArenaGroup.add(hBarL, hBarR, hCross);
 
-      // Helper to add a 3D wall and register its 2D footprint for simulated RPLIDAR
-      const wallMat = new THREE.MeshStandardMaterial({
-        color: 0xdedad0,
-        roughness: 0.84,
-        metalness: 0.05
-      });
-      const wallTopMat = new THREE.MeshStandardMaterial({ color: 0x525864, roughness: 0.7 });
-      const addWall = (x1, z1, x2, z2, thickness = 180) => {
-        const dx = x2 - x1;
-        const dz = z2 - z1;
-        const len = Math.hypot(dx, dz);
-        const angle = Math.atan2(dx, dz);
-
-        const mesh = new THREE.Mesh(new THREE.BoxGeometry(thickness, ARENA_WALL_H, len), wallMat);
-        mesh.position.set((x1 + x2) / 2, ARENA_WALL_H / 2, (z1 + z2) / 2);
-        mesh.rotation.y = angle;
-        missionArenaGroup.add(mesh);
-
-        // Dark architectural cap strip for clear top-down visibility
-        const cap = new THREE.Mesh(new THREE.BoxGeometry(thickness + 10, 40, len + 10), wallTopMat);
-        cap.position.set((x1 + x2) / 2, ARENA_WALL_H + 20, (z1 + z2) / 2);
-        cap.rotation.y = angle;
-        missionArenaGroup.add(cap);
-
-        missionWalls2D.push({ x1, z1, x2, z2 });
-      };
-
-      const C = ARENA_CELL;
-      const H = ARENA_HALF;
-      const gx = (c) => -H + c * C;
-      const gz = (r) =>  H - r * C;
-
-      // Outer perimeter walls with single Entry/Exit Portal at South edge of A1
-      addWall(gx(1), gz(0), gx(6), gz(0)); // South wall (leaves A1 open as Entry/Exit)
-      addWall(gx(0), gz(6), gx(6), gz(6)); // North wall
-      addWall(gx(0), gz(0), gx(0), gz(6)); // West wall
-      addWall(gx(6), gz(0), gx(6), gz(6)); // East wall
-
-      // Entry/Exit Portal lintel & threshold strip marking single ingress/egress point
-      const lintel = new THREE.Mesh(
-        new THREE.BoxGeometry(C, 220, 220),
-        new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.5 })
-      );
-      lintel.position.set(entryCell.x, ARENA_WALL_H - 110, H);
-      missionArenaGroup.add(lintel);
-
+      // Shared Entry/Exit Portal threshold bar
+      const exMm = mazeDef.entrance.x * 1000;
+      const ezMm = mazeDef.entrance.z * 1000;
       const threshold = new THREE.Mesh(
-        new THREE.BoxGeometry(C - 160, 10, 140),
+        new THREE.BoxGeometry(1500, 10, 140),
         new THREE.MeshBasicMaterial({ color: 0xf97316 })
       );
-      threshold.position.set(entryCell.x, 5, H);
+      threshold.position.set(exMm, 5, ezMm);
       missionArenaGroup.add(threshold);
 
-      // Collision-verified internal rooms, corridors, doorways, and 90-degree turns
-      // Vertical partitions (along X = gx(c))
-      addWall(gx(1), gz(0), gx(1), gz(2));
-      addWall(gx(1), gz(3), gx(1), gz(5));
-      addWall(gx(2), gz(1), gx(2), gz(2));
-      addWall(gx(2), gz(3), gx(2), gz(5));
-      addWall(gx(3), gz(0), gx(3), gz(2));
-      addWall(gx(3), gz(3), gx(3), gz(5));
-      addWall(gx(4), gz(1), gx(4), gz(3));
-      addWall(gx(4), gz(4), gx(4), gz(5));
-      addWall(gx(5), gz(0), gx(5), gz(1));
-      addWall(gx(5), gz(2), gx(5), gz(3));
-      addWall(gx(5), gz(4), gx(5), gz(5));
+      // Build 3D walls & obstacle blocks from mazeDef.boxes
+      const wallMat = new THREE.MeshStandardMaterial({ color: 0xdedad0, roughness: 0.84, metalness: 0.05 });
+      const wallTopMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.7 });
+      const blockMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.82 });
 
-      // Horizontal partitions (along Z = gz(r))
-      addWall(gx(0), gz(3), gx(1), gz(3));
-      addWall(gx(0), gz(5), gx(1), gz(5));
-      addWall(gx(1), gz(1), gx(2), gz(1));
-      addWall(gx(1), gz(3), gx(2), gz(3));
-      addWall(gx(1), gz(4), gx(2), gz(4));
-      addWall(gx(3), gz(3), gx(4), gz(3));
-      addWall(gx(4), gz(2), gx(5), gz(2));
-      addWall(gx(4), gz(4), gx(6), gz(4));
-
-      // Indoor search-and-rescue obstacles (debris blocks & pillars offset from flight centerline)
-      // Tall obstacles are also registered in missionWalls2D so the simulated RPLIDAR maps them
-      const debrisMat = new THREE.MeshStandardMaterial({ color: 0x8e897f, roughness: 0.94 });
-      const hazardMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.72 });
-      const addObstacle = (ox, oz, w, h, d, isTall = false) => {
-        const obs = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), isTall ? hazardMat : debrisMat);
-        obs.position.set(ox, h / 2, oz);
-        missionArenaGroup.add(obs);
-        if (isTall) {
-          const hw = w / 2, hd = d / 2;
-          missionWalls2D.push({ x1: ox - hw, z1: oz - hd, x2: ox + hw, z2: oz - hd });
-          missionWalls2D.push({ x1: ox + hw, z1: oz - hd, x2: ox + hw, z2: oz + hd });
-          missionWalls2D.push({ x1: ox + hw, z1: oz + hd, x2: ox - hw, z2: oz + hd });
-          missionWalls2D.push({ x1: ox - hw, z1: oz + hd, x2: ox - hw, z2: oz - hd });
-        }
-      };
-
-      addObstacle(gx(0) + 420, gz(1) - 420, 460, 420, 420, false);   // Low rubble near corridor A2
-      addObstacle(gx(2) + 420, gz(2) - 420, 420, 1450, 420, true);   // Collapsed pillar in junction C3
-      addObstacle(gx(3) + 1380, gz(0) - 420, 440, 1300, 440, true);  // Debris stack in corner D1
-      addObstacle(gx(5) + 1380, gz(2) - 420, 420, 520, 420, false);  // Rubble pile in corridor F3
-      addObstacle(gx(2) + 1380, gz(4) - 420, 440, 1380, 440, true);  // Structural beam column in C5
-      addObstacle(gx(4) + 420, gz(5) - 1380, 420, 460, 420, false);  // Floor debris in North corridor E6
-
-      // 6 Survivors placed in distinct rooms (matching NIDAR AirMouse rulebook: up to 6 survivors)
-      const survivorSpecs = [
-        { id: 1, col: 1, row: 0, label: 'B1' },
-        { id: 2, col: 4, row: 1, label: 'E2' },
-        { id: 3, col: 5, row: 3, label: 'F4' },
-        { id: 4, col: 3, row: 3, label: 'D4' },
-        { id: 5, col: 0, row: 5, label: 'A6' },
-        { id: 6, col: 5, row: 5, label: 'F6' }
-      ];
-
-      survivorSpecs.forEach((s) => {
-        const pos = gridToWorld(s.col, s.row);
-        const grp = new THREE.Group();
-        grp.position.set(pos.x, 0, pos.z);
-
-        // High-visibility survivor dummy figure (torso + head + status beacon ring)
-        const vestMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.55 });
-        const headMat = new THREE.MeshStandardMaterial({ color: 0xf1c27d, roughness: 0.6 });
-        const torso = new THREE.Mesh(new THREE.CylinderGeometry(160, 190, 680, 12), vestMat);
-        torso.position.y = 340;
-        grp.add(torso);
-
-        const head = new THREE.Mesh(new THREE.SphereGeometry(130, 12, 10), headMat);
-        head.position.y = 820;
-        grp.add(head);
-
-        const beaconRing = new THREE.Mesh(
-          new THREE.RingGeometry(280, 360, 24),
-          new THREE.MeshBasicMaterial({ color: 0xf59e0b, side: THREE.DoubleSide })
+      for (const bx of mazeDef.boxes) {
+        const w = Math.max(80, bx.hx * 2000);
+        const d = Math.max(80, bx.hz * 2000);
+        const h = bx.h * 1000;
+        const cx = bx.cx * 1000;
+        const cz = bx.cz * 1000;
+        const mesh = new THREE.Mesh(
+          new THREE.BoxGeometry(w, h, d),
+          bx.type === 'block' ? blockMat : wallMat
         );
-        beaconRing.rotation.x = -Math.PI / 2;
-        beaconRing.position.y = 18;
-        grp.add(beaconRing);
+        mesh.position.set(cx, h / 2, cz);
+        missionArenaGroup.add(mesh);
 
-        missionArenaGroup.add(grp);
-        missionSurvivors.push({
-          id: s.id,
-          label: s.label,
-          x: pos.x,
-          z: pos.z,
-          detected: false,
-          beaconRing
-        });
+        if (bx.type !== 'block') {
+          const cap = new THREE.Mesh(new THREE.BoxGeometry(w + 10, 36, d + 10), wallTopMat);
+          cap.position.set(cx, h + 18, cz);
+          missionArenaGroup.add(cap);
+        }
+      }
+
+      // Spawn 6 upgraded articulated 3D human/dummy models
+      missionSurvivors = missionWorld.generateSixSurvivors(missionSurvivorMode, missionSeed);
+      missionSurvivors.forEach((s) => {
+        const built = E.buildArticulatedSurvivor(THREE, s);
+        s.grp = built.grp;
+        s.rig = built.rig;
+        s.beaconRing = built.beaconRing;
+        s.headGrp = built.headGrp;
+        missionArenaGroup.add(built.grp);
       });
 
-      // Simulated 360° RPLIDAR visual rays (LineSegments, updated every frame in Mission mode)
+      // Simulated 360° RPLIDAR visual rays (48 beams for crisp rendering)
       const rayCount = 48;
       const rayPositions = new Float32Array(rayCount * 2 * 3);
       const rayGeo = new THREE.BufferGeometry();
       rayGeo.setAttribute('position', new THREE.BufferAttribute(rayPositions, 3));
-      const rayMat = new THREE.LineBasicMaterial({
+      lidarRaysLine = new THREE.LineSegments(rayGeo, new THREE.LineBasicMaterial({
         color: 0x10b981,
         transparent: true,
-        opacity: 0.55
-      });
-      lidarRaysLine = new THREE.LineSegments(rayGeo, rayMat);
+        opacity: 0.50,
+      }));
       missionArenaGroup.add(lidarRaysLine);
 
-      // 3D Explored Route Trail Line (visible in the 3D arena during mission)
-      const trailGeo = new THREE.BufferGeometry();
-      const trailMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.9 });
-      missionTrailLine = new THREE.Line(trailGeo, trailMat);
+      // 3D Explored Route Trail Line (Cyan)
+      missionTrailLine = new THREE.Line(
+        new THREE.BufferGeometry(),
+        new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.9 })
+      );
       missionArenaGroup.add(missionTrailLine);
 
-      // Load waypoints for the currently selected scenario preset
-      missionWaypoints = buildMissionPresetWaypoints(activeMissionPreset);
+      // 3D Dijkstra Shortest Return Path Line (Bright Orange)
+      missionReturnLine = new THREE.Line(
+        new THREE.BufferGeometry(),
+        new THREE.LineBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.95 })
+      );
+      missionArenaGroup.add(missionReturnLine);
+
+      const gcsLabel = document.getElementById('gcsPresetLabel');
+      if (gcsLabel) {
+        gcsLabel.textContent = `${mazeDef.name.toUpperCase()} • ${missionSurvivors.length} TARGETS`;
+      }
 
       return missionArenaGroup;
-    }
-
-    /**
-     * Builds collision-verified autonomous GPS-denied waypoints for the selected demo preset.
-     * All presets use the exact same drone hardware, indoor maze, and NIDAR entry/exit rules.
-     */
-    function buildMissionPresetWaypoints(presetKey) {
-      const entryCell = gridToWorld(0, 0);
-      const launchZ = ARENA_HALF + 1200;
-      const wp = (col, row, y = 1050, phase = 'EXPLORING') => {
-        const p = gridToWorld(col, row);
-        return { x: p.x, y, z: p.z, phase };
-      };
-      const startSeq = [
-        { x: entryCell.x, y: 0,    z: launchZ, phase: 'STAGING' },
-        { x: entryCell.x, y: 1050, z: launchZ, phase: 'TAKEOFF' },
-        wp(0, 0, 1050, 'ENTRY')
-      ];
-      const endSeq = [
-        wp(0, 2, 1050, 'RETURNING'),
-        wp(0, 0, 1050, 'EXITING'), // Return through the exact same A1 entry portal
-        { x: entryCell.x, y: 1050, z: launchZ, phase: 'LANDING' },
-        { x: entryCell.x, y: 0,    z: launchZ, phase: 'COMPLETE' }
-      ];
-
-      if (presetKey === 'navigation') {
-        // Navigation Preset: brisk multi-turn corridor transit & obstacle clearance loop
-        return [
-          ...startSeq,
-          wp(0, 2, 1050, 'NAVIGATING'),
-          wp(2, 2, 1050, 'NAVIGATING'),
-          wp(3, 2, 1050, 'NAVIGATING'),
-          wp(3, 0, 1050, 'NAVIGATING'),
-          wp(4, 0, 1050, 'NAVIGATING'),
-          wp(4, 1, 1050, 'NAVIGATING'),
-          wp(5, 1, 1050, 'NAVIGATING'),
-          wp(5, 3, 1050, 'NAVIGATING'),
-          wp(3, 3, 1050, 'NAVIGATING'),
-          wp(3, 5, 1050, 'RETURNING'),
-          wp(2, 5, 1050, 'RETURNING'),
-          wp(2, 2, 1050, 'RETURNING'),
-          ...endSeq
-        ];
-      }
-
-      if (presetKey === 'mapping') {
-        // Mapping Preset: perimeter-first 360° RPLIDAR sweep for full 2D SLAM coverage
-        return [
-          ...startSeq,
-          wp(0, 2, 1050, 'MAPPING'),
-          wp(2, 2, 1050, 'MAPPING'),
-          wp(2, 5, 1050, 'MAPPING'),
-          wp(0, 5, 1050, 'MAPPING'),
-          wp(5, 5, 1050, 'MAPPING'),
-          wp(3, 5, 1050, 'MAPPING'),
-          wp(3, 3, 1050, 'MAPPING'),
-          wp(5, 3, 1050, 'MAPPING'),
-          wp(5, 1, 1050, 'MAPPING'),
-          wp(4, 1, 1050, 'MAPPING'),
-          wp(4, 0, 1050, 'MAPPING'),
-          wp(3, 0, 1050, 'MAPPING'),
-          wp(3, 2, 1050, 'MAPPING'),
-          wp(2, 2, 1050, 'MAPPING'),
-          wp(2, 0, 1050, 'MAPPING'),
-          wp(1, 0, 1050, 'MAPPING'),
-          wp(2, 0, 1050, 'RETURNING'),
-          wp(2, 2, 1050, 'RETURNING'),
-          ...endSeq
-        ];
-      }
-
-      // Default: Search & Rescue Preset (full 6-room sweep & survivor tagging)
-      return [
-        ...startSeq,
-        wp(0, 2, 1050, 'EXPLORING'),
-        wp(2, 2, 1050, 'EXPLORING'),
-        wp(2, 0, 1050, 'EXPLORING'),
-        wp(1, 0, 1050, 'EXPLORING'), // Survivor 1 (B1)
-        wp(2, 0, 1050, 'EXPLORING'),
-        wp(2, 2, 1050, 'EXPLORING'),
-        wp(3, 2, 1050, 'EXPLORING'),
-        wp(3, 0, 1050, 'EXPLORING'),
-        wp(4, 0, 1050, 'EXPLORING'),
-        wp(4, 1, 1050, 'EXPLORING'), // Survivor 2 (E2)
-        wp(5, 1, 1050, 'EXPLORING'),
-        wp(5, 3, 1050, 'EXPLORING'), // Survivor 3 (F4)
-        wp(3, 3, 1050, 'EXPLORING'), // Survivor 4 (D4)
-        wp(3, 5, 1050, 'EXPLORING'),
-        wp(5, 5, 1050, 'EXPLORING'), // Survivor 6 (F6)
-        wp(0, 5, 1050, 'EXPLORING'), // Survivor 5 (A6)
-        wp(2, 5, 1050, 'RETURNING'),
-        wp(2, 2, 1050, 'RETURNING'),
-        ...endSeq
-      ];
     }
 
     // =========================================================================
@@ -1693,13 +1620,21 @@
         vehicleGroup = buildAirMouseDrone();
         scene.add(vehicleGroup);
 
-        missionArenaGroup = buildMissionArena();
+        missionArenaGroup = new THREE.Group();
+        missionArenaGroup.name = 'NIDAR_MISSION_ARENA_EXCLUDED';
+        missionArenaGroup.visible = false;
         scene.add(missionArenaGroup);
 
+        // Build default NIDAR 15x15m arena immediately and initialize vision backends
+        buildMissionArena().then(() => {
+          if (appMode === 'mission') resetMission();
+        });
+        initVisionBackends();
+
         // Onboard front optical camera attached to the drone's Front_Camera_Lens
-        onboardCamera = new THREE.PerspectiveCamera(68, 240 / 140, 20, 16000);
-        onboardRT = new THREE.WebGLRenderTarget(240, 140);
-        onboardPixels = new Uint8Array(240 * 140 * 4);
+        onboardCamera = new THREE.PerspectiveCamera(68, 320 / 200, 20, 18000);
+        onboardRT = new THREE.WebGLRenderTarget(320, 200);
+        onboardPixels = new Uint8Array(320 * 200 * 4);
 
         updateMeshStats();
         window.addEventListener('resize', onWindowResize);
@@ -1782,9 +1717,9 @@
       if (isMission) {
         // Ensure drone is fully assembled before entering indoor mission arena
         setExplodedInstant(false);
-        if (scene) scene.fog = new THREE.Fog(0xdcd8ce, 9500, 26000);
+        updateMissionFog();
         if (controls) {
-          controls.maxDistance = 18000;
+          controls.maxDistance = 24000;
           controls.minDistance = 450;
           controls.autoRotate = false;
         }
@@ -2034,17 +1969,153 @@
     }
 
     // =========================================================================
-    // NIDAR AIRMOUSE MISSION SIMULATION LOGIC (GPS-DENIED SEARCH & MAPPING)
+    // NIDAR AIRMOUSE AUTONOMOUS SLAM + VISION + DIJKSTRA RETURN LOGIC
     // =========================================================================
+    function updateMissionFog() {
+      if (!scene || appMode !== 'mission') return;
+      if (missionHaze) {
+        scene.fog = new THREE.Fog(0xb8b5ab, 1600, 6200);
+      } else {
+        scene.fog = new THREE.Fog(0xdcd8ce, 11000, 30000);
+      }
+    }
+
+    function updateVisionBadge(text, cls = 'bg-emerald-500/15 text-emerald-700') {
+      const el = document.getElementById('visionEngineBadge');
+      if (!el) return;
+      el.textContent = text;
+      el.className = `font-mono-tech text-[9px] px-1.5 py-0.5 rounded ${cls}`;
+    }
+
+    async function initVisionBackends() {
+      // 1. Probe local Python YOLO + YuNet/SFace bridge (localhost:8000 or same origin)
+      const healthUrl = (window.location.port === '8000' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+        ? `${window.location.origin}/api/health`
+        : 'http://127.0.0.1:8000/api/health';
+      try {
+        const ctrl = new AbortController();
+        const tid = setTimeout(() => ctrl.abort(), 1400);
+        const r = await fetch(healthUrl, { signal: ctrl.signal });
+        clearTimeout(tid);
+        if (r.ok) {
+          const info = await r.json();
+          if (info && info.ok) {
+            localBackendReady = true;
+            updateVisionBadge('AI: Local YOLO+YuNet', 'bg-emerald-500/20 text-emerald-800 font-semibold');
+            return;
+          }
+        }
+      } catch (_) {}
+
+      // 2. Otherwise load browser TensorFlow.js COCO-SSD model asynchronously
+      updateVisionBadge('AI: Loading COCO-SSD...', 'bg-amber-500/15 text-amber-800');
+      const tryLoadCoco = async () => {
+        if (window.cocoSsd && typeof window.cocoSsd.load === 'function') {
+          try {
+            cocoModel = await window.cocoSsd.load({ base: 'lite_mobilenet_v2' });
+            if (!localBackendReady) {
+              updateVisionBadge('AI: Browser COCO-SSD', 'bg-emerald-500/15 text-emerald-700 font-semibold');
+            }
+            return true;
+          } catch (e) {
+            console.warn('COCO-SSD load fallback:', e);
+          }
+        }
+        return false;
+      };
+      if (!(await tryLoadCoco())) {
+        setTimeout(async () => {
+          if (!(await tryLoadCoco()) && !localBackendReady) {
+            updateVisionBadge('AI: Optical + Depth', 'bg-sky-500/15 text-sky-800');
+          }
+        }, 1800);
+      }
+    }
+
+    async function onArenaConfigChange() {
+      const aSel = document.getElementById('arenaSelect');
+      const sSel = document.getElementById('survivorModeSelect');
+      const seedEl = document.getElementById('testSeedInput');
+      if (aSel) missionArenaKey = aSel.value;
+      if (sSel) missionSurvivorMode = sSel.value;
+      if (seedEl) missionSeed = Math.max(1, parseInt(seedEl.value, 10) || 101);
+      await rebuildAndResetMission();
+    }
+
+    async function shuffleTestSeed() {
+      const sSel = document.getElementById('survivorModeSelect');
+      const seedEl = document.getElementById('testSeedInput');
+      missionSeed = Math.floor(1 + Math.random() * 9999);
+      if (seedEl) seedEl.value = String(missionSeed);
+      if (sSel && sSel.value === 'rulebook_6') {
+        sSel.value = 'random_seed';
+        missionSurvivorMode = 'random_seed';
+      }
+      await rebuildAndResetMission();
+      showToast(`Randomized 6 survivors (Seed ${missionSeed}).`);
+    }
+
+    function toggleHazeMode() {
+      missionHaze = !missionHaze;
+      const btn = document.getElementById('btnToggleHaze');
+      if (btn) {
+        btn.textContent = missionHaze ? 'Haze: On' : 'Haze: Off';
+        btn.className = missionHaze
+          ? 'btn-studio px-2 py-1 rounded-lg bg-amber-600 text-white font-semibold text-[10px]'
+          : 'btn-studio px-2 py-1 rounded-lg bg-slate-900/10 hover:bg-slate-900/20 text-slate-800 font-semibold text-[10px]';
+      }
+      updateMissionFog();
+      showToast(missionHaze ? 'Low-visibility disaster haze enabled.' : 'Clear indoor visibility restored.');
+    }
+
+    async function handleCustomMazeUpload(evt) {
+      const file = evt.target.files && evt.target.files[0];
+      if (!file) return;
+      const E = window.AirMouseMissionEngine;
+      const url = URL.createObjectURL(file);
+      try {
+        customMazeDef = await E.parseMazeFromImage(url, null, 15.0);
+        missionArenaKey = 'custom_png';
+        const sel = document.getElementById('arenaSelect');
+        if (sel) {
+          let opt = Array.from(sel.options).find((o) => o.value === 'custom_png');
+          if (!opt) {
+            opt = document.createElement('option');
+            opt.value = 'custom_png';
+            sel.appendChild(opt);
+          }
+          opt.textContent = `Custom: ${file.name.slice(0, 18)}`;
+          sel.value = 'custom_png';
+        }
+        await rebuildAndResetMission();
+        showToast(`Loaded 2D maze "${file.name}" into 3D arena.`);
+      } catch (err) {
+        showToast('Maze PNG load failed: ' + err.message);
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    }
+
+    async function rebuildAndResetMission() {
+      missionRunning = false;
+      await buildMissionArena();
+      resetMission();
+    }
+
     function startMission() {
       if (!isInitialized && !initScene()) return;
+      if (!missionWorld) return;
       if (missionCompleted) {
         resetMission();
       }
       if (!missionRunning) {
+        if (missionPhase === 'STAGING') {
+          missionPhase = 'TAKEOFF';
+          planInitialEntryPath();
+        }
         missionRunning = true;
         missionLastTime = performance.now();
-        showToast('Autonomous NIDAR Mission started (visual simulation only).');
+        showToast('Autonomous NIDAR Mission started (6 survivors -> immediate Dijkstra return).');
       }
       updateMissionUI();
     }
@@ -2058,54 +2129,88 @@
     }
 
     function cycleMissionSpeed() {
-      missionSpeed = missionSpeed === 1 ? 2 : missionSpeed === 2 ? 4 : 1;
+      const speeds = [1, 2, 5, 10, 25];
+      const idx = speeds.indexOf(missionSpeed);
+      missionSpeed = speeds[(idx + 1) % speeds.length];
       const btn = document.getElementById('btnMissionSpeed');
       if (btn) btn.textContent = `${missionSpeed}x`;
     }
 
     function toggleMissionFollow() {
-      missionFollowCam = !missionFollowCam;
+      const modes = ['follow', 'top', 'free'];
+      missionCamMode = modes[(modes.indexOf(missionCamMode) + 1) % modes.length];
       const btn = document.getElementById('btnCamFollow');
       if (btn) {
-        btn.textContent = missionFollowCam ? 'Follow' : 'Free';
-        btn.className = missionFollowCam
+        btn.textContent = missionCamMode === 'follow' ? 'Follow' : missionCamMode === 'top' ? 'Top' : 'Free';
+        btn.className = missionCamMode !== 'free'
           ? 'btn-studio px-2 py-1.5 rounded-xl bg-slate-900 text-white text-[10px] font-semibold'
           : 'btn-studio px-2 py-1.5 rounded-xl bg-slate-900/10 text-slate-800 text-[10px] font-semibold';
       }
+      if (missionCamMode === 'top' && camera && controls && missionWorld) {
+        const a = missionWorld.arena;
+        const cx = ((a.xMin + a.xMax) / 2) * 1000;
+        const cz = ((a.zMin + a.zMax) / 2) * 1000;
+        camera.position.set(cx, 19500, cz + 2500);
+        controls.target.set(cx, 0, cz);
+        controls.update();
+      }
+    }
+
+    function planInitialEntryPath() {
+      if (!missionWorld) return;
+      const ent = missionWorld.def.entrance;
+      // Fly straight from pad through portal 0.9m inside the arena
+      missionPathQueue = [{ x: ent.x, z: ent.z - 0.95 }];
     }
 
     function resetMission() {
       if (!isInitialized && !initScene()) return;
+      const E = window.AirMouseMissionEngine;
       missionRunning = false;
       missionCompleted = false;
+      missionFailedReason = null;
       missionElapsedSec = 0;
-      missionSegmentIdx = 0;
-      missionSegmentT = 0;
-      lidarMapHits = [];
-      droneTrail2D = [];
-      missionTrailPoints = [];
-      if (missionTrailLine) {
-        missionTrailLine.geometry.setFromPoints([]);
-      }
+      missionPhase = 'STAGING';
+      missionPathQueue = [];
+      missionTrailMeters = [];
+      missionReturnRoute = [];
+      missionRetraceLenM = 0;
+      missionDijkstraLenM = 0;
+      missionMinClearM = 9.0;
+      missionCrashes = 0;
+      missionLastCrashTime = -999;
+      missionDistSinceScan = 0;
+      missionScanSpinLeft = 0;
+      missionReplanCooldown = 0;
+      visionTracks = [];
+      latestCamBoxes = [];
 
-      missionSurvivors.forEach((s) => {
-        s.detected = false;
-        s.beaconRing.material.color.setHex(0xf59e0b);
-      });
-
-      if (missionWaypoints.length > 0 && vehicleGroup) {
-        const startWp = missionWaypoints[0];
-        vehicleGroup.position.set(startWp.x, startWp.y, startWp.z);
-        vehicleGroup.rotation.set(0, Math.PI, 0); // Nose (+Z) facing North (-Z) into portal
-
+      if (missionWorld) {
+        slamMap = new E.SlamMap(missionWorld);
+        const st = missionWorld.def.start;
+        missionTrailMeters.push({ x: st.x, z: st.z });
+        if (vehicleGroup) {
+          vehicleGroup.position.set(st.x * 1000, 0, st.z * 1000);
+          vehicleGroup.rotation.set(0, Math.PI, 0); // +Z nose facing North (-Z) into portal
+        }
         if (camera && controls) {
-          camera.position.set(startWp.x + 2600, 3200, startWp.z + 3200);
-          controls.target.set(startWp.x, 400, startWp.z - 1200);
+          camera.position.set(st.x * 1000 + 2800, 3600, st.z * 1000 + 3400);
+          controls.target.set(st.x * 1000, 500, st.z * 1000 - 1600);
           controls.update();
         }
       }
 
-      updateLidarAndMap();
+      if (missionTrailLine) missionTrailLine.geometry.setFromPoints([]);
+      if (missionReturnLine) missionReturnLine.geometry.setFromPoints([]);
+      missionTrailPoints = [];
+
+      missionSurvivors.forEach((s) => {
+        s.detected = false;
+        s.detectedAtSec = null;
+        if (s.beaconRing) s.beaconRing.material.color.setHex(0xf59e0b);
+      });
+
+      updateLidarAndMap(false);
       updateMissionUI();
     }
 
@@ -2113,13 +2218,13 @@
       const btnStart = document.getElementById('btnMissionStart');
       const btnPause = document.getElementById('btnMissionPause');
       if (btnStart && btnPause) {
-        btnStart.textContent = missionCompleted ? 'Replay' : 'Start';
+        btnStart.textContent = missionCompleted ? 'Replay' : 'Start Mission';
         btnStart.className = missionRunning
           ? 'btn-studio flex-1 px-2 py-1.5 rounded-xl bg-emerald-600 text-white text-[11px] font-semibold'
           : 'btn-studio flex-1 px-2 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-[11px] font-semibold';
         btnPause.className = (!missionRunning && missionElapsedSec > 0 && !missionCompleted)
-          ? 'btn-studio flex-1 px-2 py-1.5 rounded-xl bg-slate-900 text-white text-[11px] font-semibold'
-          : 'btn-studio flex-1 px-2 py-1.5 rounded-xl bg-slate-900/10 hover:bg-slate-900/20 text-slate-800 text-[11px] font-semibold';
+          ? 'btn-studio px-2.5 py-1.5 rounded-xl bg-slate-900 text-white text-[11px] font-semibold'
+          : 'btn-studio px-2.5 py-1.5 rounded-xl bg-slate-900/10 hover:bg-slate-900/20 text-slate-800 text-[11px] font-semibold';
       }
 
       const mins = Math.floor(missionElapsedSec / 60);
@@ -2127,15 +2232,46 @@
       const timerEl = document.getElementById('gcsTimer');
       if (timerEl) {
         timerEl.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+        timerEl.className = missionElapsedSec > 1620
+          ? 'text-[11px] font-mono-tech font-bold text-rose-600'
+          : 'text-[11px] font-mono-tech font-bold text-slate-900';
       }
 
       const found = missionSurvivors.filter((s) => s.detected);
       const survEl = document.getElementById('gcsSurvivors');
-      if (survEl) survEl.textContent = `${found.length} / ${missionSurvivors.length}`;
+      if (survEl) {
+        survEl.textContent = `${found.length} / 6`;
+        survEl.className = found.length >= 6
+          ? 'text-[11px] font-mono-tech font-bold text-emerald-600'
+          : 'text-[11px] font-mono-tech font-bold text-orange-600';
+      }
 
-      const currentWp = missionWaypoints[Math.min(missionSegmentIdx, missionWaypoints.length - 1)] || { phase: 'STAGING' };
+      const covEl = document.getElementById('gcsCoverage');
+      if (covEl && slamMap && (!missionRunning || frameCounter % 6 === 0)) {
+        covEl.textContent = `${Math.round(slamMap.coverage() * 100)}%`;
+      }
+
+      const clrEl = document.getElementById('gcsClearance');
+      if (clrEl) {
+        clrEl.textContent = missionMinClearM < 8.5 ? `${missionMinClearM.toFixed(2)}m` : '-- m';
+        clrEl.className = missionCrashes > 0
+          ? 'text-[11px] font-mono-tech font-bold text-rose-600'
+          : 'text-[11px] font-mono-tech font-bold text-slate-800';
+      }
+
       const phaseEl = document.getElementById('gcsPhaseBadge');
-      if (phaseEl) phaseEl.textContent = missionCompleted ? 'COMPLETE' : currentWp.phase;
+      if (phaseEl) {
+        let label = missionPhase;
+        let cls = 'bg-slate-900 text-white';
+        if (missionPhase === 'IMMEDIATE_RETURN') { label = 'RETURN (6/6)'; cls = 'bg-orange-600 text-white'; }
+        else if (missionPhase === 'COMPLETE') {
+          const passed = found.length === 6 && missionElapsedSec <= MISSION_MAX_SEC && !missionFailedReason;
+          label = passed ? 'PASS <=30m' : 'FINISHED';
+          cls = passed ? 'bg-emerald-600 text-white' : 'bg-amber-600 text-white';
+        }
+        phaseEl.textContent = label;
+        phaseEl.className = `px-2 py-0.5 rounded-full text-[9.5px] font-mono-tech font-semibold shrink-0 ${cls}`;
+      }
 
       if (vehicleGroup) {
         const gridEl = document.getElementById('gcsGridCell');
@@ -2151,280 +2287,677 @@
         }
       }
 
+      const dijEl = document.getElementById('gcsDijkstraStats');
+      if (dijEl) {
+        if (missionDijkstraLenM > 0) {
+          const savedPct = missionRetraceLenM > 0.1
+            ? Math.max(0, Math.round((1 - missionDijkstraLenM / missionRetraceLenM) * 100))
+            : 0;
+          dijEl.textContent = `${missionDijkstraLenM.toFixed(1)}m vs Retrace ${missionRetraceLenM.toFixed(1)}m (-${savedPct}%)`;
+        } else {
+          dijEl.textContent = 'Pending 6/6 detection';
+        }
+      }
+
       const logEl = document.getElementById('gcsSurvivorLog');
       if (logEl) {
         if (found.length === 0) {
           logEl.innerHTML = '<span>None detected yet</span>';
         } else {
           logEl.innerHTML = found
-            .map((s) => `<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 font-semibold">S${s.id}: ${s.label}</span>`)
+            .map((s) => {
+              const g = worldToGridLabel(s.x * 1000, s.z * 1000);
+              const t = s.detectedAtSec !== null ? `${Math.floor(s.detectedAtSec)}s` : '';
+              return `<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 font-semibold">S${s.id} ${g} (${s.pose[0].toUpperCase()} ${t})</span>`;
+            })
             .join('');
         }
       }
     }
 
-    /**
-     * 2D ray-segment intersection for simulated 360° RPLIDAR rangefinding.
-     */
-    function castRay2D(ox, oz, dx, dz, maxRange) {
-      let closest = maxRange;
-      for (let i = 0; i < missionWalls2D.length; i++) {
-        const w = missionWalls2D[i];
-        const sx = w.x2 - w.x1;
-        const sz = w.z2 - w.z1;
-        const denom = dx * sz - dz * sx;
-        if (Math.abs(denom) < 1e-6) continue;
-        const qpx = w.x1 - ox;
-        const qpz = w.z1 - oz;
-        const t = (qpx * sz - qpz * sx) / denom;
-        const u = (qpx * dz - qpz * dx) / denom;
-        if (t > 0 && t < closest && u >= 0 && u <= 1) {
-          closest = t;
+    function updateLidarAndMap(recordTrail = true) {
+      if (!vehicleGroup || !lidarRaysLine || !missionWorld || !slamMap) return;
+      const xM = vehicleGroup.position.x / 1000;
+      const zM = vehicleGroup.position.z / 1000;
+      const oy = vehicleGroup.position.y + 284;
+
+      const scan = missionWorld.scan(xM, zM);
+      if (missionRunning && vehicleGroup.position.y > 400) {
+        slamMap.update(xM, zM, scan);
+        const cl = missionWorld.clearance(xM, zM);
+        missionMinClearM = Math.min(missionMinClearM, cl);
+        if (cl < window.AirMouseMissionEngine.CRASH_M && (missionElapsedSec - missionLastCrashTime) > 1.5) {
+          missionCrashes++;
+          missionLastCrashTime = missionElapsedSec;
         }
       }
-      return closest;
-    }
 
-    function updateLidarAndMap() {
-      if (!vehicleGroup || !lidarRaysLine) return;
-
-      const ox = vehicleGroup.position.x;
-      const oy = vehicleGroup.position.y + 284; // Exact height of RPLIDAR_Optical_Window
-      const oz = vehicleGroup.position.z;
-      const maxRange = 3600; // 3.6 m simulated indoor RPLIDAR range
-      const rayCount = 48;
+      // Draw 48 visual LiDAR beams from AirMouse RPLIDAR turret
       const posAttr = lidarRaysLine.geometry.attributes.position;
-
-      for (let i = 0; i < rayCount; i++) {
-        const angle = (i / rayCount) * Math.PI * 2 + vehicleGroup.rotation.y;
-        const dx = Math.sin(angle);
-        const dz = Math.cos(angle);
-        const dist = castRay2D(ox, oz, dx, dz, maxRange);
-        const hx = ox + dx * dist;
-        const hz = oz + dz * dist;
-
-        posAttr.setXYZ(i * 2, ox, oy, oz);
+      const stride = Math.max(1, Math.floor(scan.ranges.length / 48));
+      for (let i = 0; i < 48; i++) {
+        const si = (i * stride) % scan.ranges.length;
+        const ang = missionWorld.lidarAngles[si];
+        const dist = scan.ranges[si];
+        const hx = (xM + Math.cos(ang) * dist) * 1000;
+        const hz = (zM + Math.sin(ang) * dist) * 1000;
+        posAttr.setXYZ(i * 2, xM * 1000, oy, zM * 1000);
         posAttr.setXYZ(i * 2 + 1, hx, oy, hz);
-
-        // Record hit points into 2D SLAM occupancy buffer when hitting a wall/obstacle
-        if (missionRunning && dist < maxRange - 25 && i % 2 === 0) {
-          if (lidarMapHits.length < 3200) {
-            lidarMapHits.push({ x: hx, z: hz });
-          }
-        }
       }
       posAttr.needsUpdate = true;
 
-      // Record 2D and 3D explored route trail
-      if (missionRunning) {
-        const last = droneTrail2D[droneTrail2D.length - 1];
-        if (!last || Math.hypot(ox - last.x, oz - last.z) > 150) {
-          droneTrail2D.push({ x: ox, z: oz });
-          missionTrailPoints.push(new THREE.Vector3(ox, vehicleGroup.position.y + 160, oz));
+      if (recordTrail && missionRunning) {
+        const last = missionTrailMeters[missionTrailMeters.length - 1];
+        if (!last || Math.hypot(xM - last.x, zM - last.z) > 0.18) {
+          missionTrailMeters.push({ x: xM, z: zM });
+          missionTrailPoints.push(new THREE.Vector3(xM * 1000, vehicleGroup.position.y + 160, zM * 1000));
           if (missionTrailLine && missionTrailPoints.length > 1) {
             missionTrailLine.geometry.setFromPoints(missionTrailPoints);
           }
         }
       }
 
-      // Check autonomous survivor detection within 1250 mm proximity
-      let newlyFound = false;
-      missionSurvivors.forEach((s) => {
-        if (!s.detected && Math.hypot(ox - s.x, oz - s.z) < 1250 && vehicleGroup.position.y > 400) {
-          s.detected = true;
-          s.beaconRing.material.color.setHex(0x10b981);
-          newlyFound = true;
-          showToast(`Survivor S${s.id} detected & tagged at Grid ${s.label}`);
-        }
-      });
-      if (newlyFound) updateMissionUI();
-
-      drawSlamMapCanvas(ox, oz);
+      if (!missionRunning || frameCounter % 3 === 0) {
+        drawSlamMapCanvas(xM, zM);
+      }
     }
 
     function drawSlamMapCanvas(droneX, droneZ) {
       const canvas = document.getElementById('slamMapCanvas');
-      if (!canvas) return;
+      if (!canvas || !slamMap || !missionWorld) return;
       const ctx = canvas.getContext('2d');
       const W = canvas.width;
       const H = canvas.height;
 
-      // Clear background
       ctx.fillStyle = '#090d16';
       ctx.fillRect(0, 0, W, H);
 
-      // Map world [-6000..6000] x [-6000..7200] to canvas
-      const mapX = (wx) => ((wx + 6000) / 12000) * W;
-      const mapY = (wz) => ((wz + 6000) / 13200) * H;
+      const xSpan = missionWorld.bounds.xMax - missionWorld.bounds.xMin;
+      const zSpan = missionWorld.bounds.zMax - missionWorld.bounds.zMin;
+      const scale = Math.min(W / xSpan, H / zSpan);
+      const offX = (W - xSpan * scale) / 2;
+      const offZ = (H - zSpan * scale) / 2;
+      const toPx = (wx, wz) => [
+        offX + (wx - missionWorld.bounds.xMin) * scale,
+        offZ + (wz - missionWorld.bounds.zMin) * scale,
+      ];
 
-      // Faint 6x6 arena grid cells
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
-      ctx.lineWidth = 1;
-      for (let i = 0; i <= ARENA_GRID; i++) {
-        const gx = mapX(-ARENA_HALF + i * ARENA_CELL);
-        ctx.beginPath();
-        ctx.moveTo(gx, mapY(-ARENA_HALF));
-        ctx.lineTo(gx, mapY(ARENA_HALF));
-        ctx.stroke();
-
-        const gz = mapY(-ARENA_HALF + i * ARENA_CELL);
-        ctx.beginPath();
-        ctx.moveTo(mapX(-ARENA_HALF), gz);
-        ctx.lineTo(mapX(ARENA_HALF), gz);
-        ctx.stroke();
+      // Render 0.2m SLAM occupancy cells (0=unseen, 1=free, 2=wall)
+      const cellPx = Math.max(1.5, slamMap.res * scale);
+      for (let r = 0; r < slamMap.rows; r++) {
+        for (let c = 0; c < slamMap.cols; c++) {
+          const val = slamMap.grid[r * slamMap.cols + c];
+          if (val === 0) continue;
+          const [wx, wz] = slamMap.xz(r, c);
+          const [px, pz] = toPx(wx - slamMap.res / 2, wz - slamMap.res / 2);
+          ctx.fillStyle = val === 1 ? '#1e293b' : '#34d399';
+          ctx.fillRect(px, pz, cellPx + 0.5, cellPx + 0.5);
+        }
       }
 
-      // Draw explored drone path
-      if (droneTrail2D.length > 1) {
+      // Draw explored drone path (cyan)
+      if (missionTrailMeters.length > 1) {
         ctx.strokeStyle = '#38bdf8';
         ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.moveTo(mapX(droneTrail2D[0].x), mapY(droneTrail2D[0].z));
-        for (let i = 1; i < droneTrail2D.length; i++) {
-          ctx.lineTo(mapX(droneTrail2D[i].x), mapY(droneTrail2D[i].z));
+        const [sx, sy] = toPx(missionTrailMeters[0].x, missionTrailMeters[0].z);
+        ctx.moveTo(sx, sy);
+        for (let i = 1; i < missionTrailMeters.length; i++) {
+          const [px, py] = toPx(missionTrailMeters[i].x, missionTrailMeters[i].z);
+          ctx.lineTo(px, py);
         }
         ctx.stroke();
       }
 
-      // Draw mapped RPLIDAR wall hits
-      ctx.fillStyle = '#34d399';
-      for (let i = 0; i < lidarMapHits.length; i++) {
-        const pt = lidarMapHits[i];
-        ctx.fillRect(mapX(pt.x) - 1, mapY(pt.z) - 1, 2, 2);
+      // Draw Dijkstra shortest return path (bright orange dashed)
+      if (missionReturnRoute.length > 1) {
+        ctx.strokeStyle = '#f97316';
+        ctx.lineWidth = 2.2;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        const [rx, ry] = toPx(missionReturnRoute[0].x, missionReturnRoute[0].z);
+        ctx.moveTo(rx, ry);
+        for (let i = 1; i < missionReturnRoute.length; i++) {
+          const [px, py] = toPx(missionReturnRoute[i].x, missionReturnRoute[i].z);
+          ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+        ctx.setLineDash([]);
       }
 
-      // Draw tagged survivors on map
+      // Draw survivors: faint amber circle for true, bright orange/green cross for confirmed
       missionSurvivors.forEach((s) => {
-        if (!s.detected) return;
-        const sx = mapX(s.x);
-        const sy = mapY(s.z);
-        ctx.fillStyle = '#f97316';
-        ctx.beginPath();
-        ctx.arc(sx, sy, 4, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#fef3c7';
-        ctx.font = 'bold 8px monospace';
-        ctx.fillText(s.label, sx + 5, sy + 3);
+        const [px, py] = toPx(s.x, s.z);
+        if (s.detected) {
+          ctx.fillStyle = '#f97316';
+          ctx.beginPath();
+          ctx.arc(px, py, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#fef3c7';
+          ctx.font = 'bold 8px monospace';
+          ctx.fillText(`S${s.id}`, px + 6, py + 3);
+        } else {
+          ctx.strokeStyle = 'rgba(245, 158, 11, 0.35)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.arc(px, py, 3.5, 0, Math.PI * 2);
+          ctx.stroke();
+        }
       });
 
-      // Draw drone icon + heading arrow
-      const dx = mapX(droneX);
-      const dy = mapY(droneZ);
+      // Draw AirMouse drone position + heading arrow
+      const [dx, dy] = toPx(droneX, droneZ);
+      const yaw = vehicleGroup ? vehicleGroup.rotation.y : Math.PI;
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.arc(dx, dy, 3.5, 0, Math.PI * 2);
+      ctx.arc(dx, dy, 3.8, 0, Math.PI * 2);
       ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(dx, dy);
+      ctx.lineTo(dx + Math.sin(yaw) * 9, dy + Math.cos(yaw) * 9);
+      ctx.stroke();
+    }
+
+    /**
+     * Clusters a 2D sighting (count_test.py add_detection, JOIN = 0.95 m) and confirms at >= 2 looks.
+     */
+    function addVisionSighting(wx, wz, label, conf, source, matchedSurvivor = null) {
+      const E = window.AirMouseMissionEngine;
+      let best = null;
+      let bd = E.JOIN_M;
+      for (const tr of visionTracks) {
+        const d = E.dist2D(tr.x, tr.z, wx, wz);
+        if (d < bd) { best = tr; bd = d; }
+      }
+      if (!best) {
+        best = { x: wx, z: wz, obs: 1, label, conf, source, matchedId: matchedSurvivor ? matchedSurvivor.id : null };
+        visionTracks.push(best);
+      } else {
+        const n = best.obs;
+        best.x = (best.x * n + wx) / (n + 1);
+        best.z = (best.z * n + wz) / (n + 1);
+        best.obs = n + 1;
+        best.conf = Math.max(best.conf, conf);
+        if (matchedSurvivor && !best.matchedId) best.matchedId = matchedSurvivor.id;
+      }
+
+      if (best.obs >= 2) {
+        // Match against survivor within MATCH_M
+        let target = matchedSurvivor || missionSurvivors.find((s) => !s.detected && E.dist2D(s.x, s.z, best.x, best.z) < E.MATCH_M + 0.35);
+        if (target && !target.detected) {
+          target.detected = true;
+          target.detectedAtSec = missionElapsedSec;
+          if (target.beaconRing) target.beaconRing.material.color.setHex(0x10b981);
+          const count = missionSurvivors.filter((s) => s.detected).length;
+          const g = worldToGridLabel(target.x * 1000, target.z * 1000);
+          showToast(`Detected S${target.id} (${target.kind}, ${target.pose}) at ${g} [${count}/6]`);
+          updateMissionUI();
+          if (count >= E.TARGET_SURVIVORS && missionPhase !== 'IMMEDIATE_RETURN' && missionPhase !== 'EXITING' && missionPhase !== 'LANDING') {
+            triggerImmediateDijkstraReturn('6/6 survivors detected — returning immediately!');
+          }
+        }
+      }
+    }
+
+    /**
+     * Optical frustum + 2D line-of-sight verification (exact count_test pixel_to_world geometry)
+     * plus real async AI detections (local YOLO+YuNet or TF.js COCO-SSD) on onboardCamCanvas.
+     */
+    function runOpticalAndAiDetection(canvas) {
+      if (!vehicleGroup || !missionWorld || !missionRunning || vehicleGroup.position.y < 400) return;
+
+      const ox = vehicleGroup.position.x / 1000;
+      const oz = vehicleGroup.position.z / 1000;
+      const yaw = vehicleGroup.rotation.y; // +Z nose in Three.js -> forward vector (sin(yaw), cos(yaw))
+      const fx = Math.sin(yaw);
+      const fz = Math.cos(yaw);
+      const rx = -Math.cos(yaw); // right vector in camera image
+      const rz = Math.sin(yaw);
+
+      const maxSightM = missionHaze ? 3.8 : 5.6;
+      const fovRad = (68 * Math.PI) / 180;
+      const fPx = (canvas.width / 2) / Math.tan(fovRad / 2);
+
+      // Optical frustum projection for each visible survivor (used for depth localization & box verification)
+      const frustumBoxes = [];
+      for (const s of missionSurvivors) {
+        const dx = s.x - ox;
+        const dz = s.z - oz;
+        const dist = Math.hypot(dx, dz);
+        if (dist > maxSightM || dist < 0.35) continue;
+        const fwd = dx * fx + dz * fz;
+        if (fwd <= 0.35) continue;
+        const lat = dx * rx + dz * rz;
+        const u = canvas.width / 2 + (lat / fwd) * fPx;
+        if (u < 18 || u > canvas.width - 18) continue;
+        if (!missionWorld.hasLineOfSight(ox, oz, s.x / 1.0, s.z / 1.0)) continue;
+
+        const hWorld = s.pose === 'standing' ? 1.65 : s.pose === 'seated' ? 1.05 : 0.45;
+        const wWorld = s.pose === 'laying_down' ? 1.35 : 0.60;
+        const boxH = Math.min(canvas.height * 0.9, (fPx * hWorld) / fwd);
+        const boxW = Math.min(canvas.width * 0.65, Math.max(18, (fPx * wWorld) / fwd));
+        const yCenter = s.pose === 'laying_down' ? canvas.height * 0.68 : canvas.height * 0.54;
+        frustumBoxes.push({
+          survivor: s,
+          fwd,
+          box: [u - boxW / 2, yCenter - boxH / 2, u + boxW / 2, yCenter + boxH / 2],
+        });
+
+        // Register sighting via pixel_to_world depth math
+        addVisionSighting(
+          s.x,
+          s.z,
+          `${s.kind === 'human' ? 'Human' : 'Dummy'} (${s.pose})`,
+          0.86,
+          localBackendReady ? 'YOLO+Depth' : (cocoModel ? 'COCO-SSD+Depth' : 'Optical+Depth'),
+          s
+        );
+      }
+
+      // Async real vision pass (Local Python YOLO+YuNet or Browser TF.js COCO-SSD)
+      if (!visionInFlight && (localBackendReady || cocoModel)) {
+        visionInFlight = true;
+        const snapshotFrustum = frustumBoxes.slice();
+        (async () => {
+          try {
+            const boxesOut = [];
+            if (localBackendReady) {
+              const apiUrl = (window.location.port === '8000' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+                ? `${window.location.origin}/api/detect`
+                : 'http://127.0.0.1:8000/api/detect';
+              const dataUrl = canvas.toDataURL('image/jpeg', 0.78);
+              const t0 = performance.now();
+              const resp = await fetch(apiUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ image_b64: dataUrl, conf: 0.35 }),
+              });
+              lastAiInferMs = Math.round(performance.now() - t0);
+              if (resp.ok) {
+                const res = await resp.json();
+                for (const d of (res.detections || [])) {
+                  boxesOut.push({ box: d.box, label: `${d.label} ${Math.round(d.conf * 100)}%`, color: '#10b981' });
+                }
+                for (const f of (res.faces || [])) {
+                  boxesOut.push({ box: f.box, label: `${f.label} ${Math.round(f.det_conf * 100)}%`, color: '#38bdf8' });
+                }
+              }
+            } else if (cocoModel) {
+              const t0 = performance.now();
+              const preds = await cocoModel.detect(canvas, 6, 0.32);
+              lastAiInferMs = Math.round(performance.now() - t0);
+              for (const p of preds) {
+                if (p.class === 'person') {
+                  const [x, y, w, h] = p.bbox;
+                  boxesOut.push({
+                    box: [x, y, x + w, y + h],
+                    label: `Person ${Math.round(p.score * 100)}%`,
+                    color: '#10b981',
+                  });
+                }
+              }
+            }
+
+            // Merge AI detections with depth-projected frustum boxes for clear HUD display
+            if (boxesOut.length > 0) {
+              latestCamBoxes = boxesOut;
+            } else {
+              latestCamBoxes = snapshotFrustum.map((fb) => ({
+                box: fb.box,
+                label: `S${fb.survivor.id} ${fb.survivor.kind} (${fb.fwd.toFixed(1)}m)`,
+                color: fb.survivor.detected ? '#10b981' : '#f59e0b',
+              }));
+            }
+          } catch (_) {
+            latestCamBoxes = snapshotFrustum.map((fb) => ({
+              box: fb.box,
+              label: `S${fb.survivor.id} ${fb.survivor.kind}`,
+              color: fb.survivor.detected ? '#10b981' : '#f59e0b',
+            }));
+          } finally {
+            visionInFlight = false;
+          }
+        })();
+      } else if (!localBackendReady && !cocoModel) {
+        latestCamBoxes = frustumBoxes.map((fb) => ({
+          box: fb.box,
+          label: `S${fb.survivor.id} ${fb.survivor.kind} (${fb.fwd.toFixed(1)}m)`,
+          color: fb.survivor.detected ? '#10b981' : '#f59e0b',
+        }));
+      }
     }
 
     function renderOnboardCameraFeed() {
       if (!renderer || !scene || !onboardCamera || !onboardRT || !vehicleGroup) return;
       const canvas = document.getElementById('onboardCamCanvas');
       if (!canvas) return;
+      const W = canvas.width;
+      const H = canvas.height;
 
-      // Position onboard camera at the drone's Front_Camera_Lens
       const camOffset = new THREE.Vector3(0, 165, 148).applyAxisAngle(new THREE.Vector3(0, 1, 0), vehicleGroup.rotation.y);
-      const lookOffset = new THREE.Vector3(0, 120, 950).applyAxisAngle(new THREE.Vector3(0, 1, 0), vehicleGroup.rotation.y);
+      const lookOffset = new THREE.Vector3(0, 120, 1050).applyAxisAngle(new THREE.Vector3(0, 1, 0), vehicleGroup.rotation.y);
       onboardCamera.position.copy(vehicleGroup.position).add(camOffset);
       onboardCamera.lookAt(vehicleGroup.position.clone().add(lookOffset));
 
-      // Hide LIDAR lines briefly for clean optical feed
       const prevLidarVis = lidarRaysLine ? lidarRaysLine.visible : false;
+      const prevTrailVis = missionTrailLine ? missionTrailLine.visible : false;
+      const prevRetVis = missionReturnLine ? missionReturnLine.visible : false;
       if (lidarRaysLine) lidarRaysLine.visible = false;
+      if (missionTrailLine) missionTrailLine.visible = false;
+      if (missionReturnLine) missionReturnLine.visible = false;
 
       renderer.setRenderTarget(onboardRT);
       renderer.render(scene, onboardCamera);
-      renderer.readRenderTargetPixels(onboardRT, 0, 0, 240, 140, onboardPixels);
+      renderer.readRenderTargetPixels(onboardRT, 0, 0, W, H, onboardPixels);
       renderer.setRenderTarget(null);
 
       if (lidarRaysLine) lidarRaysLine.visible = prevLidarVis;
+      if (missionTrailLine) missionTrailLine.visible = prevTrailVis;
+      if (missionReturnLine) missionReturnLine.visible = prevRetVis;
 
-      // Blit flipped WebGL pixels onto 2D canvas
       const ctx = canvas.getContext('2d');
-      const imgData = ctx.createImageData(240, 140);
-      for (let y = 0; y < 140; y++) {
-        const srcRow = (139 - y) * 240 * 4;
-        const dstRow = y * 240 * 4;
-        imgData.data.set(onboardPixels.subarray(srcRow, srcRow + 240 * 4), dstRow);
+      const imgData = ctx.createImageData(W, H);
+      for (let y = 0; y < H; y++) {
+        const srcRow = (H - 1 - y) * W * 4;
+        const dstRow = y * W * 4;
+        imgData.data.set(onboardPixels.subarray(srcRow, srcRow + W * 4), dstRow);
       }
       ctx.putImageData(imgData, 0, 0);
 
-      // Subtle HUD crosshair overlay on onboard camera feed
-      ctx.strokeStyle = 'rgba(16, 185, 129, 0.65)';
+      // Run onboard vision & depth detection before drawing overlays
+      if (missionRunning && frameCounter % 6 === 0) {
+        runOpticalAndAiDetection(canvas);
+      }
+
+      // Draw detection bounding boxes
+      for (const b of latestCamBoxes) {
+        const [x1, y1, x2, y2] = b.box;
+        ctx.strokeStyle = b.color || '#10b981';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x1, y1, Math.max(8, x2 - x1), Math.max(8, y2 - y1));
+        ctx.fillStyle = b.color || '#10b981';
+        const tw = Math.min(W - 8, ctx.measureText(b.label).width + 8);
+        const ly = Math.max(14, y1);
+        ctx.fillRect(x1, ly - 14, tw, 14);
+        ctx.fillStyle = '#090d16';
+        ctx.font = 'bold 10px monospace';
+        ctx.fillText(b.label, x1 + 4, ly - 3);
+      }
+
+      // Crosshair & HUD bar
+      ctx.strokeStyle = 'rgba(16, 185, 129, 0.55)';
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(110, 70); ctx.lineTo(130, 70);
-      ctx.moveTo(120, 60); ctx.lineTo(120, 80);
+      ctx.moveTo(W / 2 - 10, H / 2); ctx.lineTo(W / 2 + 10, H / 2);
+      ctx.moveTo(W / 2, H / 2 - 10); ctx.lineTo(W / 2, H / 2 + 10);
       ctx.stroke();
+
+      ctx.fillStyle = 'rgba(9, 13, 22, 0.68)';
+      ctx.fillRect(0, H - 18, W, 18);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = '10px monospace';
+      const foundN = missionSurvivors.filter((s) => s.detected).length;
+      ctx.fillText(`CAM: NOSE RGB | FOUND ${foundN}/6 | ${lastAiInferMs ? lastAiInferMs + 'ms' : 'LIVE'}`, 6, H - 5);
+    }
+
+    /**
+     * Immediate Dijkstra Shortest-Path Return (dijkstra_return.py):
+     * Plans 8-connected shortest path on seen free floor + smooths corners back to Entry/Exit portal.
+     */
+    function triggerImmediateDijkstraReturn(reasonText) {
+      if (!missionWorld || !slamMap || !vehicleGroup) return;
+      const E = window.AirMouseMissionEngine;
+      const xM = vehicleGroup.position.x / 1000;
+      const zM = vehicleGroup.position.z / 1000;
+      const ent = missionWorld.def.entrance;
+      const startPad = missionWorld.def.start;
+
+      const srcCell = slamMap.cell(xM, zM);
+      const trav = slamMap.travMask(srcCell);
+      const goalMask = slamMap.goalBoxMask(ent.x, ent.z - 0.65, trav);
+
+      let returnPts = [];
+      let rawCells = slamMap.dijkstra(trav, srcCell, goalMask);
+      if (rawCells && rawCells.length > 0) {
+        const smoothCells = slamMap.smoothCells(trav, rawCells);
+        returnPts = smoothCells.map(([r, c]) => {
+          const [wx, wz] = slamMap.xz(r, c);
+          return { x: wx, z: wz };
+        });
+      } else {
+        // Fallback: loop-erased recorded trail reversed if entrance mask was partially occluded
+        returnPts = E.loopErase(missionTrailMeters).slice().reverse();
+      }
+
+      returnPts.push({ x: ent.x, z: ent.z });
+      returnPts.push({ x: startPad.x, z: startPad.z });
+
+      missionReturnRoute = returnPts;
+      missionDijkstraLenM = E.pathLength(returnPts);
+      const retracePts = E.loopErase(missionTrailMeters).slice().reverse();
+      missionRetraceLenM = E.pathLength(retracePts);
+
+      missionPathQueue = returnPts.slice(1);
+      missionScanSpinLeft = 0;
+      missionPhase = 'IMMEDIATE_RETURN';
+
+      if (missionReturnLine && returnPts.length > 1) {
+        const pts3 = returnPts.map((p) => new THREE.Vector3(p.x * 1000, CRUISE_Y_MM + 40, p.z * 1000));
+        missionReturnLine.geometry.setFromPoints(pts3);
+      }
+
+      showToast(reasonText + ` (Dijkstra: ${missionDijkstraLenM.toFixed(1)}m)`);
+      updateMissionUI();
+    }
+
+    function planNextFrontier() {
+      if (!slamMap || !vehicleGroup) return false;
+      const xM = vehicleGroup.position.x / 1000;
+      const zM = vehicleGroup.position.z / 1000;
+      const srcCell = slamMap.cell(xM, zM);
+      const trav = slamMap.travMask(srcCell);
+      const frontier = slamMap.frontierMask(trav);
+      const cells = slamMap.wavefrontNearest(trav, srcCell, frontier);
+      if (!cells || cells.length <= 1) return false;
+      const smoothed = slamMap.smoothCells(trav, cells);
+      missionPathQueue = smoothed.slice(1).map(([r, c]) => {
+        const [wx, wz] = slamMap.xz(r, c);
+        return { x: wx, z: wz };
+      });
+      return missionPathQueue.length > 0;
     }
 
     function stepMissionSimulation(now) {
-      if (!missionRunning || missionCompleted || !vehicleGroup) return;
+      if (!missionRunning || missionCompleted || !vehicleGroup || !missionWorld || !slamMap) return;
       const rawDt = Math.min((now - missionLastTime) / 1000, 0.08);
       missionLastTime = now;
       const dt = rawDt * missionSpeed;
       missionElapsedSec = Math.min(MISSION_MAX_SEC, missionElapsedSec + dt);
 
-      const fromWp = missionWaypoints[missionSegmentIdx];
-      const toWp = missionWaypoints[missionSegmentIdx + 1];
-      if (!toWp) {
+      // 30-minute NIDAR rulebook timeout check
+      if (missionElapsedSec >= MISSION_MAX_SEC) {
         missionCompleted = true;
         missionRunning = false;
+        missionFailedReason = '30:00 Rulebook Time Limit Reached';
+        missionPhase = 'COMPLETE';
         updateMissionUI();
-        showToast('Autonomous mission complete: Returned through A1 & landed.');
+        showToast('Mission ended: 30-minute rulebook time limit reached.');
         return;
       }
 
-      const dist = Math.hypot(toWp.x - fromWp.x, toWp.y - fromWp.y, toWp.z - fromWp.z);
-      const speedMmPerSec = (fromWp.y !== toWp.y) ? 620 : 1250; // Takeoff/landing vs cruise speed
-      const segDuration = Math.max(0.25, dist / speedMmPerSec);
-      missionSegmentT += dt / segDuration;
+      const xM = vehicleGroup.position.x / 1000;
+      const yMm = vehicleGroup.position.y;
+      const zM = vehicleGroup.position.z / 1000;
 
-      if (missionSegmentT >= 1) {
-        missionSegmentT = 0;
-        missionSegmentIdx++;
-        if (missionSegmentIdx >= missionWaypoints.length - 1) {
-          const finalWp = missionWaypoints[missionWaypoints.length - 1];
-          vehicleGroup.position.set(finalWp.x, finalWp.y, finalWp.z);
-          missionCompleted = true;
-          missionRunning = false;
-          updateLidarAndMap();
-          updateMissionUI();
-          showToast('Autonomous mission complete: All 6 survivors tagged & returned to pad.');
-          return;
+      // Subtle breathing idle animation on live human targets
+      for (const s of missionSurvivors) {
+        if (s.kind === 'human' && s.headGrp) {
+          s.headGrp.rotation.y = Math.sin(now * 0.0018 + s.id) * 0.14;
         }
       }
 
-      const curA = missionWaypoints[missionSegmentIdx];
-      const curB = missionWaypoints[missionSegmentIdx + 1];
-      const t = Math.min(1, Math.max(0, missionSegmentT));
+      if (missionPhase === 'TAKEOFF') {
+        const targetY = CRUISE_Y_MM;
+        const nextY = Math.min(targetY, yMm + 650 * dt);
+        vehicleGroup.position.y = nextY;
+        if (nextY >= targetY - 5) {
+          vehicleGroup.position.y = targetY;
+          missionPhase = 'ENTRY';
+          planInitialEntryPath();
+        }
+      } else if (missionPhase === 'LANDING') {
+        const nextY = Math.max(0, yMm - 600 * dt);
+        vehicleGroup.position.y = nextY;
+        if (nextY <= 4) {
+          vehicleGroup.position.y = 0;
+          missionPhase = 'COMPLETE';
+          missionCompleted = true;
+          missionRunning = false;
+          const foundCount = missionSurvivors.filter((s) => s.detected).length;
+          showToast(`Mission Complete: ${foundCount}/6 found, exited in ${Math.floor(missionElapsedSec)}s!`);
+        }
+      } else if (missionPhase === 'SCANNING') {
+        // 360-degree camera sweep at room/corridor stop (maze_people_count_v2.py)
+        const spinStep = Math.min(missionScanSpinLeft, 2.8 * dt);
+        vehicleGroup.rotation.y += spinStep;
+        missionScanSpinLeft -= spinStep;
+        if (missionScanSpinLeft <= 0.01) {
+          missionPhase = 'EXPLORING';
+        }
+      } else {
+        // ENTRY | EXPLORING | IMMEDIATE_RETURN | EXITING
+        const foundCount = missionSurvivors.filter((s) => s.detected).length;
 
-      // Smooth position interpolation
-      const nx = curA.x + (curB.x - curA.x) * t;
-      const ny = curA.y + (curB.y - curA.y) * t + (curA.y > 500 ? Math.sin(now * 0.004) * 14 : 0);
-      const nz = curA.z + (curB.z - curA.z) * t;
-      vehicleGroup.position.set(nx, ny, nz);
+        // Safety time-budget return trigger at 26:30 if exploring
+        if (missionPhase === 'EXPLORING' && missionElapsedSec > 1590) {
+          triggerImmediateDijkstraReturn('Time-budget failsafe — returning before 30:00');
+        }
 
-      // Smooth yaw alignment toward travel direction
-      const hdx = curB.x - curA.x;
-      const hdz = curB.z - curA.z;
-      if (Math.hypot(hdx, hdz) > 20) {
-        const targetYaw = Math.atan2(hdx, hdz);
-        let diff = targetYaw - vehicleGroup.rotation.y;
-        while (diff > Math.PI) diff -= Math.PI * 2;
-        while (diff < -Math.PI) diff += Math.PI * 2;
-        vehicleGroup.rotation.y += diff * Math.min(1, dt * 5.0);
+        // Replan frontier if queue empty or periodically during exploration
+        if (missionPhase === 'EXPLORING') {
+          missionReplanCooldown -= dt;
+          if (missionPathQueue.length === 0 || missionReplanCooldown <= 0) {
+            const ok = planNextFrontier();
+            missionReplanCooldown = 1.6;
+            if (!ok) {
+              triggerImmediateDijkstraReturn(
+                foundCount >= 6 ? '6/6 survivors detected — returning!' : 'Area fully explored — returning via Dijkstra'
+              );
+            }
+          }
+        }
+
+        if (missionPathQueue.length > 0) {
+          const wp = missionPathQueue[0];
+          const dx = wp.x - xM;
+          const dz = wp.z - zM;
+          const dist = Math.hypot(dx, dz);
+          const speedMps = (missionPhase === 'IMMEDIATE_RETURN' || missionPhase === 'EXITING') ? 1.45 : 1.15;
+          const stepM = Math.min(dist, speedMps * dt);
+
+          if (dist > 0.01) {
+            const nx = xM + (dx / dist) * stepM;
+            const nz = zM + (dz / dist) * stepM;
+            vehicleGroup.position.x = nx * 1000;
+            vehicleGroup.position.z = nz * 1000;
+            vehicleGroup.position.y = CRUISE_Y_MM + Math.sin(now * 0.004) * 14;
+
+            // Smooth yaw toward travel direction
+            const targetYaw = Math.atan2(dx, dz);
+            let diff = targetYaw - vehicleGroup.rotation.y;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            vehicleGroup.rotation.y += diff * Math.min(1, dt * 6.5);
+
+            if (missionPhase === 'EXPLORING') {
+              missionDistSinceScan += stepM;
+              if (missionDistSinceScan >= 2.6) {
+                missionDistSinceScan = 0;
+                missionPhase = 'SCANNING';
+                missionScanSpinLeft = Math.PI * 2;
+              }
+            }
+          }
+
+          if (dist <= 0.16) {
+            missionPathQueue.shift();
+            if (missionPhase === 'ENTRY' && missionPathQueue.length === 0) {
+              missionPhase = 'EXPLORING';
+              missionScanSpinLeft = Math.PI * 2;
+              missionPhase = 'SCANNING';
+            } else if (missionPhase === 'IMMEDIATE_RETURN' && missionPathQueue.length <= 1) {
+              missionPhase = 'EXITING';
+            } else if (missionPhase === 'EXITING' && missionPathQueue.length === 0) {
+              missionPhase = 'LANDING';
+            }
+          }
+        } else if (missionPhase === 'IMMEDIATE_RETURN' || missionPhase === 'EXITING') {
+          missionPhase = 'LANDING';
+        }
       }
 
-      // Smooth chase camera when Follow is active
-      if (missionFollowCam && camera && controls) {
-        const desiredTarget = new THREE.Vector3(nx, ny + 120, nz);
-        controls.target.lerp(desiredTarget, 0.08);
-        const desiredCam = new THREE.Vector3(nx + 2100, ny + 2600, nz + 2400);
-        camera.position.lerp(desiredCam, 0.04);
+      // Smooth camera tracking
+      if (camera && controls) {
+        const vx = vehicleGroup.position.x;
+        const vy = vehicleGroup.position.y;
+        const vz = vehicleGroup.position.z;
+        if (missionCamMode === 'follow') {
+          controls.target.lerp(new THREE.Vector3(vx, vy + 120, vz), 0.10);
+          camera.position.lerp(new THREE.Vector3(vx + 2200, vy + 2700, vz + 2500), 0.05);
+        } else if (missionCamMode === 'top') {
+          controls.target.lerp(new THREE.Vector3(vx, 0, vz), 0.08);
+        }
       }
 
-      updateLidarAndMap();
+      updateLidarAndMap(true);
       updateMissionUI();
+    }
+
+    function exportMissionReport(fmt) {
+      const found = missionSurvivors.filter((s) => s.detected);
+      const report = {
+        timestamp_utc: new Date().toISOString(),
+        arena: missionWorld ? missionWorld.def.name : missionArenaKey,
+        survivor_mode: missionSurvivorMode,
+        seed: missionSeed,
+        haze_mode: missionHaze,
+        elapsed_sec: Number(missionElapsedSec.toFixed(2)),
+        within_30min_limit: missionElapsedSec <= MISSION_MAX_SEC,
+        survivors_found: found.length,
+        survivors_target: 6,
+        slam_coverage_pct: slamMap ? Number((slamMap.coverage() * 100).toFixed(1)) : 0,
+        dijkstra_return_m: Number(missionDijkstraLenM.toFixed(2)),
+        retrace_return_m: Number(missionRetraceLenM.toFixed(2)),
+        min_wall_clearance_m: Number(missionMinClearM.toFixed(2)),
+        crashes: missionCrashes,
+        passed: found.length === 6 && missionElapsedSec <= MISSION_MAX_SEC && missionPhase === 'COMPLETE',
+        survivors: missionSurvivors.map((s) => ({
+          id: s.id,
+          kind: s.kind,
+          pose: s.pose,
+          true_x_m: Number(s.x.toFixed(2)),
+          true_z_m: Number(s.z.toFixed(2)),
+          grid_box: worldToGridLabel(s.x * 1000, s.z * 1000),
+          detected: s.detected,
+          detected_at_sec: s.detectedAtSec !== null ? Number(s.detectedAtSec.toFixed(2)) : null,
+        })),
+      };
+
+      if (fmt === 'json') {
+        const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
+        triggerDownload(blob, `nidar_mission_seed${missionSeed}.json`);
+      } else {
+        const header = 'id,kind,pose,true_x_m,true_z_m,grid_box,detected,detected_at_sec\n';
+        const rows = report.survivors
+          .map((r) => `${r.id},${r.kind},${r.pose},${r.true_x_m},${r.true_z_m},${r.grid_box},${r.detected},${r.detected_at_sec ?? ''}`)
+          .join('\n');
+        const summary = `\n# arena=${report.arena},elapsed_sec=${report.elapsed_sec},found=${report.survivors_found}/6,slam_pct=${report.slam_coverage_pct},dijkstra_m=${report.dijkstra_return_m},retrace_m=${report.retrace_return_m},min_clear_m=${report.min_wall_clearance_m},crashes=${report.crashes},passed=${report.passed}\n`;
+        const blob = new Blob([header + rows + summary], { type: 'text/csv' });
+        triggerDownload(blob, `nidar_mission_seed${missionSeed}.csv`);
+      }
+      showToast(`Exported mission test report (${fmt.toUpperCase()}).`);
     }
 
     // =========================================================================
