@@ -18,12 +18,12 @@
   'use strict';
 
   const SQRT2 = Math.SQRT2;
-  const LIDAR_N = 180;          // 2-degree angular spacing (360-deg full ring)
+  const LIDAR_N = 360;          // 1-degree angular spacing (matches explore2d.py LIDAR_N=360)
   const LIDAR_MAX_M = 4.2;      // 4.2 m indoor RPLIDAR range
   const WRES = 0.10;            // 10 cm world truth grid
   const MRES = 0.10;            // 10 cm SLAM occupancy grid (matches explore2d.py RES=0.1)
-  const CLEAR_M = 0.36;         // safe wall clearance radius (fits >=1.0m NIDAR corridors)
-  const CRASH_M = 0.30;         // collision threshold (explore2d CRASH)
+  const CLEAR_M = 0.31;         // safe wall clearance radius (fits >=1.0m NIDAR & plan20 doorways)
+  const CRASH_M = 0.28;         // collision threshold
   const JOIN_M = 0.95;          // cluster radius for duplicate suppression (count_test JOIN)
   const MATCH_M = 1.00;         // ground-truth scoring radius
   const TARGET_SURVIVORS = 6;   // NIDAR rulebook: 6 survivors -> immediate return
@@ -289,8 +289,8 @@
     });
 
     const canvas = document.createElement('canvas');
-    // Cap processing grid for fast parsing while preserving walls cleanly
-    const maxDim = 260;
+    // Preserve sharp wall/doorway edges on 2D floorplans (minimal downsampling)
+    const maxDim = 480;
     const scaleDown = Math.min(1, maxDim / Math.max(img.width, img.height));
     const cw = Math.max(20, Math.round(img.width * scaleDown));
     const ch = Math.max(20, Math.round(img.height * scaleDown));
@@ -648,6 +648,7 @@
       this.cols = Math.ceil((world.bounds.xMax - world.bounds.xMin) / this.res);
       this.rows = Math.ceil((world.bounds.zMax - world.bounds.zMin) / this.res);
       this.grid = new Uint8Array(this.rows * this.cols); // 0=unseen, 1=free, 2=wall
+      this.camSeen = new Uint8Array(this.rows * this.cols); // 1=swept by front optical camera frustum
       this.arenaMask = new Uint8Array(this.rows * this.cols);
       this.truthFree = new Uint8Array(this.rows * this.cols);
 
@@ -683,13 +684,13 @@
 
     update(x, z, scan) {
       const { ranges, hits } = scan;
-      const step = 0.08;
+      const step = 0.05;
       for (let i = 0; i < LIDAR_N; i++) {
         const ang = this.world.lidarAngles[i];
         const dx = Math.cos(ang);
         const dz = Math.sin(ang);
         const rng = ranges[i];
-        for (let t = 0; t < rng - 0.12; t += step) {
+        for (let t = 0; t < rng - 0.08; t += step) {
           const px = x + dx * t;
           const pz = z + dz * t;
           const c = Math.floor((px - this.x0) / this.res);
@@ -711,6 +712,34 @@
       }
     }
 
+    /**
+     * Marks floor cells actually visible within the onboard nose camera's FOV cone (default 68 deg).
+     * Prevents LiDAR-only hallway scans from marking closed rooms as visually inspected.
+     */
+    markCameraFov(x, z, yaw, fovRad = (68 * Math.PI) / 180, maxRange = 4.0) {
+      const half = fovRad * 0.48;
+      const rays = 25;
+      const step = 0.08;
+      for (let i = 0; i < rays; i++) {
+        const a = -half + (i / (rays - 1)) * (half * 2);
+        // Three.js yaw: forward = (sin(yaw), cos(yaw)); rotating by angle a around Y
+        const ang = yaw + a;
+        const dx = Math.sin(ang);
+        const dz = Math.cos(ang);
+        const hitDist = castRay2D(x, z, dx, dz, maxRange, this.world.walls2D);
+        const lim = Math.min(maxRange, hitDist);
+        for (let t = 0; t <= lim - 0.05; t += step) {
+          const px = x + dx * t;
+          const pz = z + dz * t;
+          const c = Math.floor((px - this.x0) / this.res);
+          const r = Math.floor((pz - this.z0) / this.res);
+          if (r >= 0 && r < this.rows && c >= 0 && c < this.cols) {
+            this.camSeen[r * this.cols + c] = 1;
+          }
+        }
+      }
+    }
+
     coverage() {
       let seen = 0;
       for (let i = 0; i < this.grid.length; i++) {
@@ -719,30 +748,92 @@
       return seen / this.truthFreeCount;
     }
 
-    travMask(ensureCell = null) {
+    /**
+     * Builds traversable occupancy mask at the given clearance.
+     * If ensureCell lies inside the wall-clearance buffer (e.g. near a doorway frame),
+     * opens the shortest free-space (grid !== 2) bridge from ensureCell to safe space so
+     * the drone is never marooned with zero traversable neighbors.
+     */
+    travMask(ensureCell = null, minClearM = CLEAR_M) {
       const dt = computeDistanceTransform((i) => this.grid[i] === 2, this.rows, this.cols, this.res);
       const trav = new Uint8Array(this.rows * this.cols);
       for (let i = 0; i < trav.length; i++) {
-        if (this.grid[i] === 1 && dt[i] >= CLEAR_M) {
+        if (this.grid[i] === 1 && dt[i] >= minClearM) {
           trav[i] = 1;
         }
       }
       if (ensureCell) {
-        trav[ensureCell[0] * this.cols + ensureCell[1]] = 1;
+        const sIdx = ensureCell[0] * this.cols + ensureCell[1];
+        trav[sIdx] = 1;
+        // Check if ensureCell has an 8-connected cardinal/valid neighbor in trav
+        let hasValidNbr = false;
+        const sr = ensureCell[0], sc = ensureCell[1];
+        for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+          const nr = sr + dr, nc = sc + dc;
+          if (nr >= 0 && nr < this.rows && nc >= 0 && nc < this.cols && trav[nr * this.cols + nc]) {
+            hasValidNbr = true;
+            break;
+          }
+        }
+        if (!hasValidNbr) {
+          // BFS across non-wall cells (grid !== 2) to connect ensureCell to main trav component
+          const prev = new Int32Array(this.rows * this.cols).fill(-1);
+          const vis = new Uint8Array(this.rows * this.cols);
+          const q = [sIdx];
+          vis[sIdx] = 1;
+          let head = 0;
+          let bridgeIdx = -1;
+          while (head < q.length && head < 400) {
+            const cur = q[head++];
+            if (cur !== sIdx && trav[cur]) {
+              bridgeIdx = cur;
+              break;
+            }
+            const r = Math.floor(cur / this.cols);
+            const c = cur % this.cols;
+            for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+              const nr = r + dr, nc = c + dc;
+              if (nr < 0 || nr >= this.rows || nc < 0 || nc >= this.cols) continue;
+              const ni = nr * this.cols + nc;
+              if (vis[ni] || this.grid[ni] === 2) continue;
+              vis[ni] = 1;
+              prev[ni] = cur;
+              q.push(ni);
+            }
+          }
+          if (bridgeIdx >= 0) {
+            let p = bridgeIdx;
+            while (p >= 0) {
+              trav[p] = 1;
+              if (p === sIdx) break;
+              p = prev[p];
+            }
+          } else {
+            // Emergency local bubble on non-wall neighbors
+            for (let dr = -1; dr <= 1; dr++) {
+              for (let dc = -1; dc <= 1; dc++) {
+                const nr = sr + dr, nc = sc + dc;
+                if (nr >= 0 && nr < this.rows && nc >= 0 && nc < this.cols) {
+                  const ni = nr * this.cols + nc;
+                  if (this.grid[ni] !== 2) trav[ni] = 1;
+                }
+              }
+            }
+          }
+        }
       }
       return trav;
     }
 
-    frontierMask(trav) {
+    frontierMask(trav, minClusterSize = 3, searchRadius = 2) {
       const f = new Uint8Array(this.rows * this.cols);
-      const rad = 2;
       for (let r = 0; r < this.rows; r++) {
         for (let c = 0; c < this.cols; c++) {
           const idx = r * this.cols + c;
           if (!trav[idx] || !this.arenaMask[idx]) continue;
           let nearUnknown = false;
-          for (let dr = -rad; dr <= rad && !nearUnknown; dr++) {
-            for (let dc = -rad; dc <= rad; dc++) {
+          for (let dr = -searchRadius; dr <= searchRadius && !nearUnknown; dr++) {
+            for (let dc = -searchRadius; dc <= searchRadius; dc++) {
               const nr = r + dr, nc = c + dc;
               if (nr >= 0 && nr < this.rows && nc >= 0 && nc < this.cols) {
                 if (this.grid[nr * this.cols + nc] === 0) {
@@ -755,7 +846,7 @@
           if (nearUnknown) f[idx] = 1;
         }
       }
-      // Filter small frontier speckles (size < 3)
+      if (minClusterSize <= 1) return f;
       const visited = new Uint8Array(f.length);
       const out = new Uint8Array(f.length);
       for (let i = 0; i < f.length; i++) {
@@ -782,7 +873,7 @@
             }
           }
         }
-        if (comp.length >= 3) {
+        if (comp.length >= minClusterSize) {
           for (const ci of comp) out[ci] = 1;
         }
       }
@@ -790,11 +881,26 @@
     }
 
     /**
-     * Wavefront BFS to nearest frontier cell (explore2d.py).
+     * Traversable arena floor cells not yet inspected by the front camera (for visual sweep fallback).
      */
-    wavefrontNearest(trav, startCell, targetsMask) {
+    uninspectedFreeMask(trav) {
+      const m = new Uint8Array(this.rows * this.cols);
+      for (let i = 0; i < m.length; i++) {
+        if (trav[i] && this.arenaMask[i] && !this.camSeen[i]) {
+          m[i] = 1;
+        }
+      }
+      return m;
+    }
+
+    /**
+     * Wavefront BFS to nearest target cell (explore2d.py).
+     * Never stops immediately at startCell unless allowStart === true, preventing early abort
+     * when the drone happens to sit on a frontier cell during periodic replanning.
+     */
+    wavefrontNearest(trav, startCell, targetsMask, allowStart = false) {
       const sIdx = startCell[0] * this.cols + startCell[1];
-      if (targetsMask[sIdx]) return [startCell];
+      if (allowStart && targetsMask[sIdx]) return [startCell];
       const prev = new Int32Array(this.rows * this.cols).fill(-1);
       const visited = new Uint8Array(this.rows * this.cols);
       visited[sIdx] = 1;
@@ -815,7 +921,7 @@
             if (!trav[ni] || visited[ni]) continue;
             visited[ni] = 1;
             prev[ni] = cur;
-            if (targetsMask[ni]) {
+            if (targetsMask[ni] && (allowStart || ni !== sIdx)) {
               hitIdx = ni;
               break;
             }
@@ -834,6 +940,85 @@
         cur = prev[cur];
       }
       return cells.reverse();
+    }
+
+    /**
+     * Progressive exploration planner:
+     *   1. Nearest frontier cluster (>=3 cells) at safe clearance (0.31 m)
+     *   2. Any frontier cell (>=1 cell, wider neighbor radius) at 0.31 m
+     *   3. Progressive doorway-squeeze clearance relaxation (0.23 m -> 0.16 m) for narrow portals
+     *   4. Visual blind-spot sweep (uninspectedFreeMask) so camera inspects rooms even after 99% LiDAR SLAM
+     */
+    planNextExploreRoute(x, z, foundCount = 0) {
+      const srcCell = this.cell(x, z);
+      const clearances = [CLEAR_M, 0.23, 0.16];
+      const frontierPasses = [
+        [3, 2],
+        [1, 3],
+      ];
+
+      for (const clr of clearances) {
+        const trav = this.travMask(srcCell, clr);
+        for (const [minClust, rad] of frontierPasses) {
+          const fMask = this.frontierMask(trav, minClust, rad);
+          const cells = this.wavefrontNearest(trav, srcCell, fMask, false);
+          if (cells && cells.length > 1) {
+            const smoothed = this.smoothCells(trav, cells);
+            if (smoothed && smoothed.length > 1) {
+              return {
+                mode: clr === CLEAR_M ? 'frontier' : 'doorway_squeeze',
+                points: smoothed.slice(1).map(([r, c]) => {
+                  const [wx, wz] = this.xz(r, c);
+                  return { x: wx, z: wz };
+                }),
+              };
+            }
+          }
+        }
+      }
+
+      // If < 6 survivors found, sweep uninspected floor pockets where front camera never looked
+      if (foundCount < TARGET_SURVIVORS) {
+        for (const clr of [CLEAR_M, 0.22]) {
+          const trav = this.travMask(srcCell, clr);
+          const unseenCam = this.uninspectedFreeMask(trav);
+          const cells = this.wavefrontNearest(trav, srcCell, unseenCam, false);
+          if (cells && cells.length > 1) {
+            const smoothed = this.smoothCells(trav, cells);
+            if (smoothed && smoothed.length > 1) {
+              return {
+                mode: 'visual_sweep',
+                points: smoothed.slice(1).map(([r, c]) => {
+                  const [wx, wz] = this.xz(r, c);
+                  return { x: wx, z: wz };
+                }),
+              };
+            }
+          }
+        }
+      }
+
+      return null;
+    }
+
+    /**
+     * Progressive Dijkstra shortest-path return to Entry/Exit portal with clearance relaxation fallback.
+     */
+    planReturnRoute(x, z, targetX, targetZ) {
+      const srcCell = this.cell(x, z);
+      for (const clr of [CLEAR_M, 0.23, 0.14]) {
+        const trav = this.travMask(srcCell, clr);
+        const goalMask = this.goalBoxMask(targetX, targetZ, trav);
+        const rawCells = this.dijkstra(trav, srcCell, goalMask);
+        if (rawCells && rawCells.length > 0) {
+          const smoothCells = this.smoothCells(trav, rawCells);
+          return smoothCells.map(([r, c]) => {
+            const [wx, wz] = this.xz(r, c);
+            return { x: wx, z: wz };
+          });
+        }
+      }
+      return null;
     }
 
     /**
@@ -926,14 +1111,21 @@
     goalBoxMask(targetX, targetZ, trav) {
       const [gr, gc] = this.cell(targetX, targetZ);
       const mask = new Uint8Array(this.rows * this.cols);
-      for (let dr = -2; dr <= 2; dr++) {
-        for (let dc = -2; dc <= 2; dc++) {
-          const nr = gr + dr, nc = gc + dc;
-          if (nr >= 0 && nr < this.rows && nc >= 0 && nc < this.cols) {
-            const idx = nr * this.cols + nc;
-            if (trav[idx]) mask[idx] = 1;
+      for (let rad = 2; rad <= 6; rad += 2) {
+        let count = 0;
+        for (let dr = -rad; dr <= rad; dr++) {
+          for (let dc = -rad; dc <= rad; dc++) {
+            const nr = gr + dr, nc = gc + dc;
+            if (nr >= 0 && nr < this.rows && nc >= 0 && nc < this.cols) {
+              const idx = nr * this.cols + nc;
+              if (trav[idx]) {
+                mask[idx] = 1;
+                count++;
+              }
+            }
           }
         }
+        if (count > 0) break;
       }
       return mask;
     }

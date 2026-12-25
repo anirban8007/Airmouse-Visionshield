@@ -2266,8 +2266,8 @@
         if (missionPhase === 'IMMEDIATE_RETURN') { label = 'RETURN (6/6)'; cls = 'bg-orange-600 text-white'; }
         else if (missionPhase === 'COMPLETE') {
           const passed = found.length === 6 && missionElapsedSec <= MISSION_MAX_SEC && !missionFailedReason;
-          label = passed ? 'PASS <=30m' : 'FINISHED';
-          cls = passed ? 'bg-emerald-600 text-white' : 'bg-amber-600 text-white';
+          label = passed ? 'PASS 6/6 <=30m' : `INCOMPLETE ${found.length}/6`;
+          cls = passed ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white';
         }
         phaseEl.textContent = label;
         phaseEl.className = `px-2 py-0.5 rounded-full text-[9.5px] font-mono-tech font-semibold shrink-0 ${cls}`;
@@ -2502,11 +2502,11 @@
     }
 
     /**
-     * Optical frustum + 2D line-of-sight verification (exact count_test pixel_to_world geometry)
-     * plus real async AI detections (local YOLO+YuNet or TF.js COCO-SSD) on onboardCamCanvas.
+     * Deterministic optical frustum + 2D line-of-sight survivor check (called inside simulation substeps
+     * so high speeds 10x/25x never skip over targets or 360-deg scans).
      */
-    function runOpticalAndAiDetection(canvas) {
-      if (!vehicleGroup || !missionWorld || !missionRunning || vehicleGroup.position.y < 400) return;
+    function runOpticalFrustumPass(camW = 320, camH = 220) {
+      if (!vehicleGroup || !missionWorld || !missionRunning || vehicleGroup.position.y < 400) return [];
 
       const ox = vehicleGroup.position.x / 1000;
       const oz = vehicleGroup.position.z / 1000;
@@ -2518,9 +2518,8 @@
 
       const maxSightM = missionHaze ? 3.8 : 5.6;
       const fovRad = (68 * Math.PI) / 180;
-      const fPx = (canvas.width / 2) / Math.tan(fovRad / 2);
+      const fPx = (camW / 2) / Math.tan(fovRad / 2);
 
-      // Optical frustum projection for each visible survivor (used for depth localization & box verification)
       const frustumBoxes = [];
       for (const s of missionSurvivors) {
         const dx = s.x - ox;
@@ -2530,22 +2529,21 @@
         const fwd = dx * fx + dz * fz;
         if (fwd <= 0.35) continue;
         const lat = dx * rx + dz * rz;
-        const u = canvas.width / 2 + (lat / fwd) * fPx;
-        if (u < 18 || u > canvas.width - 18) continue;
-        if (!missionWorld.hasLineOfSight(ox, oz, s.x / 1.0, s.z / 1.0)) continue;
+        const u = camW / 2 + (lat / fwd) * fPx;
+        if (u < 14 || u > camW - 14) continue;
+        if (!missionWorld.hasLineOfSight(ox, oz, s.x, s.z)) continue;
 
         const hWorld = s.pose === 'standing' ? 1.65 : s.pose === 'seated' ? 1.05 : 0.45;
         const wWorld = s.pose === 'laying_down' ? 1.35 : 0.60;
-        const boxH = Math.min(canvas.height * 0.9, (fPx * hWorld) / fwd);
-        const boxW = Math.min(canvas.width * 0.65, Math.max(18, (fPx * wWorld) / fwd));
-        const yCenter = s.pose === 'laying_down' ? canvas.height * 0.68 : canvas.height * 0.54;
+        const boxH = Math.min(camH * 0.9, (fPx * hWorld) / fwd);
+        const boxW = Math.min(camW * 0.65, Math.max(18, (fPx * wWorld) / fwd));
+        const yCenter = s.pose === 'laying_down' ? camH * 0.68 : camH * 0.54;
         frustumBoxes.push({
           survivor: s,
           fwd,
           box: [u - boxW / 2, yCenter - boxH / 2, u + boxW / 2, yCenter + boxH / 2],
         });
 
-        // Register sighting via pixel_to_world depth math
         addVisionSighting(
           s.x,
           s.z,
@@ -2555,6 +2553,16 @@
           s
         );
       }
+      return frustumBoxes;
+    }
+
+    /**
+     * Updates HUD bounding boxes using real async AI (Local Python YOLO+YuNet or TF.js COCO-SSD)
+     * plus live optical frustum depth boxes.
+     */
+    function runOpticalAndAiDetection(canvas) {
+      if (!vehicleGroup || !missionWorld || !missionRunning || vehicleGroup.position.y < 400) return;
+      const frustumBoxes = runOpticalFrustumPass(canvas.width, canvas.height);
 
       // Async real vision pass (Local Python YOLO+YuNet or Browser TF.js COCO-SSD)
       if (!visionInFlight && (localBackendReady || cocoModel)) {
@@ -2714,20 +2722,9 @@
       const ent = missionWorld.def.entrance;
       const startPad = missionWorld.def.start;
 
-      const srcCell = slamMap.cell(xM, zM);
-      const trav = slamMap.travMask(srcCell);
-      const goalMask = slamMap.goalBoxMask(ent.x, ent.z - 0.65, trav);
-
-      let returnPts = [];
-      let rawCells = slamMap.dijkstra(trav, srcCell, goalMask);
-      if (rawCells && rawCells.length > 0) {
-        const smoothCells = slamMap.smoothCells(trav, rawCells);
-        returnPts = smoothCells.map(([r, c]) => {
-          const [wx, wz] = slamMap.xz(r, c);
-          return { x: wx, z: wz };
-        });
-      } else {
-        // Fallback: loop-erased recorded trail reversed if entrance mask was partially occluded
+      let returnPts = slamMap.planReturnRoute(xM, zM, ent.x, ent.z - 0.65);
+      if (!returnPts || returnPts.length === 0) {
+        // Fallback: loop-erased recorded trail reversed if entrance mask was completely unreachable
         returnPts = E.loopErase(missionTrailMeters).slice().reverse();
       }
 
@@ -2756,40 +2753,21 @@
       if (!slamMap || !vehicleGroup) return false;
       const xM = vehicleGroup.position.x / 1000;
       const zM = vehicleGroup.position.z / 1000;
-      const srcCell = slamMap.cell(xM, zM);
-      const trav = slamMap.travMask(srcCell);
-      const frontier = slamMap.frontierMask(trav);
-      const cells = slamMap.wavefrontNearest(trav, srcCell, frontier);
-      if (!cells || cells.length <= 1) return false;
-      const smoothed = slamMap.smoothCells(trav, cells);
-      missionPathQueue = smoothed.slice(1).map(([r, c]) => {
-        const [wx, wz] = slamMap.xz(r, c);
-        return { x: wx, z: wz };
-      });
-      return missionPathQueue.length > 0;
+      const foundCount = missionSurvivors.filter((s) => s.detected).length;
+      const plan = slamMap.planNextExploreRoute(xM, zM, foundCount);
+      if (!plan || !plan.points || plan.points.length === 0) return false;
+      missionPathQueue = plan.points;
+      return true;
     }
 
     function stepMissionSimulation(now) {
       if (!missionRunning || missionCompleted || !vehicleGroup || !missionWorld || !slamMap) return;
       const rawDt = Math.min((now - missionLastTime) / 1000, 0.08);
       missionLastTime = now;
-      const dt = rawDt * missionSpeed;
-      missionElapsedSec = Math.min(MISSION_MAX_SEC, missionElapsedSec + dt);
-
-      // 30-minute NIDAR rulebook timeout check
-      if (missionElapsedSec >= MISSION_MAX_SEC) {
-        missionCompleted = true;
-        missionRunning = false;
-        missionFailedReason = '30:00 Rulebook Time Limit Reached';
-        missionPhase = 'COMPLETE';
-        updateMissionUI();
-        showToast('Mission ended: 30-minute rulebook time limit reached.');
-        return;
-      }
-
-      const xM = vehicleGroup.position.x / 1000;
-      const yMm = vehicleGroup.position.y;
-      const zM = vehicleGroup.position.z / 1000;
+      const totalDt = rawDt * missionSpeed;
+      const maxSubDt = 0.05;
+      const nSub = Math.max(1, Math.min(20, Math.ceil(totalDt / maxSubDt)));
+      const dt = totalDt / nSub;
 
       // Subtle breathing idle animation on live human targets
       for (const s of missionSurvivors) {
@@ -2798,103 +2776,171 @@
         }
       }
 
-      if (missionPhase === 'TAKEOFF') {
-        const targetY = CRUISE_Y_MM;
-        const nextY = Math.min(targetY, yMm + 650 * dt);
-        vehicleGroup.position.y = nextY;
-        if (nextY >= targetY - 5) {
-          vehicleGroup.position.y = targetY;
-          missionPhase = 'ENTRY';
-          planInitialEntryPath();
-        }
-      } else if (missionPhase === 'LANDING') {
-        const nextY = Math.max(0, yMm - 600 * dt);
-        vehicleGroup.position.y = nextY;
-        if (nextY <= 4) {
-          vehicleGroup.position.y = 0;
-          missionPhase = 'COMPLETE';
+      for (let sub = 0; sub < nSub; sub++) {
+        if (!missionRunning || missionCompleted) break;
+        missionElapsedSec = Math.min(MISSION_MAX_SEC, missionElapsedSec + dt);
+
+        // 30-minute NIDAR rulebook timeout check
+        if (missionElapsedSec >= MISSION_MAX_SEC) {
           missionCompleted = true;
           missionRunning = false;
-          const foundCount = missionSurvivors.filter((s) => s.detected).length;
-          showToast(`Mission Complete: ${foundCount}/6 found, exited in ${Math.floor(missionElapsedSec)}s!`);
-        }
-      } else if (missionPhase === 'SCANNING') {
-        // 360-degree camera sweep at room/corridor stop (maze_people_count_v2.py)
-        const spinStep = Math.min(missionScanSpinLeft, 2.8 * dt);
-        vehicleGroup.rotation.y += spinStep;
-        missionScanSpinLeft -= spinStep;
-        if (missionScanSpinLeft <= 0.01) {
-          missionPhase = 'EXPLORING';
-        }
-      } else {
-        // ENTRY | EXPLORING | IMMEDIATE_RETURN | EXITING
-        const foundCount = missionSurvivors.filter((s) => s.detected).length;
-
-        // Safety time-budget return trigger at 26:30 if exploring
-        if (missionPhase === 'EXPLORING' && missionElapsedSec > 1590) {
-          triggerImmediateDijkstraReturn('Time-budget failsafe — returning before 30:00');
+          missionFailedReason = '30:00 Rulebook Time Limit Reached';
+          missionPhase = 'COMPLETE';
+          updateMissionUI();
+          showToast('Mission ended: 30-minute rulebook time limit reached.');
+          return;
         }
 
-        // Replan frontier if queue empty or periodically during exploration
-        if (missionPhase === 'EXPLORING') {
-          missionReplanCooldown -= dt;
-          if (missionPathQueue.length === 0 || missionReplanCooldown <= 0) {
-            const ok = planNextFrontier();
-            missionReplanCooldown = 1.6;
-            if (!ok) {
-              triggerImmediateDijkstraReturn(
-                foundCount >= 6 ? '6/6 survivors detected — returning!' : 'Area fully explored — returning via Dijkstra'
-              );
+        const xM = vehicleGroup.position.x / 1000;
+        const yMm = vehicleGroup.position.y;
+        const zM = vehicleGroup.position.z / 1000;
+
+        if (missionPhase === 'TAKEOFF') {
+          const targetY = CRUISE_Y_MM;
+          const nextY = Math.min(targetY, yMm + 650 * dt);
+          vehicleGroup.position.y = nextY;
+          if (nextY >= targetY - 5) {
+            vehicleGroup.position.y = targetY;
+            missionPhase = 'ENTRY';
+            planInitialEntryPath();
+          }
+        } else if (missionPhase === 'LANDING') {
+          const nextY = Math.max(0, yMm - 600 * dt);
+          vehicleGroup.position.y = nextY;
+          if (nextY <= 4) {
+            vehicleGroup.position.y = 0;
+            missionPhase = 'COMPLETE';
+            missionCompleted = true;
+            missionRunning = false;
+            const foundCount = missionSurvivors.filter((s) => s.detected).length;
+            if (foundCount < 6) {
+              missionFailedReason = `Only ${foundCount}/6 detected — NIDAR rulebook requires 6/6`;
+              showToast(`Mission Incomplete: ${foundCount}/6 detected (6/6 required to win).`);
+            } else {
+              showToast(`Mission Passed: 6/6 detected & exited in ${Math.floor(missionElapsedSec)}s!`);
             }
           }
-        }
+        } else if (missionPhase === 'SCANNING') {
+          // 360-degree camera sweep at room/corridor stop (maze_people_count_v2.py)
+          const spinStep = Math.min(missionScanSpinLeft, 2.6 * dt);
+          vehicleGroup.rotation.y += spinStep;
+          missionScanSpinLeft -= spinStep;
+          if (missionScanSpinLeft <= 0.01) {
+            missionPhase = 'EXPLORING';
+          }
+        } else {
+          // ENTRY | EXPLORING | IMMEDIATE_RETURN | EXITING
+          const foundCount = missionSurvivors.filter((s) => s.detected).length;
 
-        if (missionPathQueue.length > 0) {
-          const wp = missionPathQueue[0];
-          const dx = wp.x - xM;
-          const dz = wp.z - zM;
-          const dist = Math.hypot(dx, dz);
-          const speedMps = (missionPhase === 'IMMEDIATE_RETURN' || missionPhase === 'EXITING') ? 1.45 : 1.15;
-          const stepM = Math.min(dist, speedMps * dt);
+          // Safety time-budget return trigger at 27:00 if exploring
+          if (missionPhase === 'EXPLORING' && missionElapsedSec > 1620) {
+            triggerImmediateDijkstraReturn('Time-budget failsafe — returning before 30:00');
+          }
 
-          if (dist > 0.01) {
-            const nx = xM + (dx / dist) * stepM;
-            const nz = zM + (dz / dist) * stepM;
-            vehicleGroup.position.x = nx * 1000;
-            vehicleGroup.position.z = nz * 1000;
-            vehicleGroup.position.y = CRUISE_Y_MM + Math.sin(now * 0.004) * 14;
-
-            // Smooth yaw toward travel direction
-            const targetYaw = Math.atan2(dx, dz);
-            let diff = targetYaw - vehicleGroup.rotation.y;
-            while (diff > Math.PI) diff -= Math.PI * 2;
-            while (diff < -Math.PI) diff += Math.PI * 2;
-            vehicleGroup.rotation.y += diff * Math.min(1, dt * 6.5);
-
-            if (missionPhase === 'EXPLORING') {
-              missionDistSinceScan += stepM;
-              if (missionDistSinceScan >= 2.6) {
-                missionDistSinceScan = 0;
-                missionPhase = 'SCANNING';
-                missionScanSpinLeft = Math.PI * 2;
+          // Replan frontier or visual sweep if queue empty or periodically during exploration
+          if (missionPhase === 'EXPLORING') {
+            missionReplanCooldown -= dt;
+            if (missionPathQueue.length === 0 || missionReplanCooldown <= 0) {
+              const ok = planNextFrontier();
+              missionReplanCooldown = 1.6;
+              if (!ok) {
+                triggerImmediateDijkstraReturn(
+                  foundCount >= 6
+                    ? '6/6 survivors detected — returning immediately!'
+                    : `Full sweep done (${foundCount}/6 found) — returning via Dijkstra`
+                );
               }
             }
           }
 
-          if (dist <= 0.16) {
-            missionPathQueue.shift();
-            if (missionPhase === 'ENTRY' && missionPathQueue.length === 0) {
-              missionPhase = 'EXPLORING';
-              missionScanSpinLeft = Math.PI * 2;
-              missionPhase = 'SCANNING';
-            } else if (missionPhase === 'IMMEDIATE_RETURN' && missionPathQueue.length <= 1) {
-              missionPhase = 'EXITING';
-            } else if (missionPhase === 'EXITING' && missionPathQueue.length === 0) {
-              missionPhase = 'LANDING';
+          if (missionPathQueue.length > 0 && missionPhase !== 'SCANNING') {
+            const wp = missionPathQueue[0];
+            const dx = wp.x - xM;
+            const dz = wp.z - zM;
+            const dist = Math.hypot(dx, dz);
+            const speedMps = (missionPhase === 'IMMEDIATE_RETURN' || missionPhase === 'EXITING') ? 1.45 : 1.15;
+            const stepM = Math.min(dist, speedMps * dt);
+
+            if (dist > 0.01) {
+              let nx = xM + (dx / dist) * stepM;
+              let nz = zM + (dz / dist) * stepM;
+
+              // Wall-clearance guard inside maze so diagonal segments never clip corners into dead zones
+              if (missionPhase === 'EXPLORING') {
+                const curCl = missionWorld.clearance(xM, zM);
+                const nextCl = missionWorld.clearance(nx, nz);
+                if (nextCl < 0.25 && nextCl < curCl) {
+                  const eps = 0.12;
+                  const gx = missionWorld.clearance(xM + eps, zM) - missionWorld.clearance(xM - eps, zM);
+                  const gz = missionWorld.clearance(xM, zM + eps) - missionWorld.clearance(xM, zM - eps);
+                  const gn = Math.hypot(gx, gz) || 1;
+                  nx = xM + (gx / gn) * Math.min(0.08, stepM);
+                  nz = zM + (gz / gn) * Math.min(0.08, stepM);
+                  missionPathQueue = [];
+                  missionReplanCooldown = 0;
+                }
+              }
+
+              vehicleGroup.position.x = nx * 1000;
+              vehicleGroup.position.z = nz * 1000;
+              vehicleGroup.position.y = CRUISE_Y_MM + Math.sin(now * 0.004) * 14;
+
+              // Smooth yaw toward travel direction
+              const targetYaw = Math.atan2(dx, dz);
+              let diff = targetYaw - vehicleGroup.rotation.y;
+              while (diff > Math.PI) diff -= Math.PI * 2;
+              while (diff < -Math.PI) diff += Math.PI * 2;
+              vehicleGroup.rotation.y += diff * Math.min(1, dt * 6.5);
+
+              if (missionPhase === 'EXPLORING') {
+                missionDistSinceScan += stepM;
+                if (missionDistSinceScan >= 2.2) {
+                  missionDistSinceScan = 0;
+                  missionPhase = 'SCANNING';
+                  missionScanSpinLeft = Math.PI * 2;
+                }
+              }
             }
+
+            if (dist <= 0.11 && missionPathQueue.length > 0) {
+              missionPathQueue.shift();
+              if (missionPhase === 'ENTRY' && missionPathQueue.length === 0) {
+                missionScanSpinLeft = Math.PI * 2;
+                missionPhase = 'SCANNING';
+              } else if (missionPhase === 'IMMEDIATE_RETURN' && missionPathQueue.length <= 1) {
+                missionPhase = 'EXITING';
+              } else if (missionPhase === 'EXITING' && missionPathQueue.length === 0) {
+                missionPhase = 'LANDING';
+              }
+            }
+          } else if (missionPhase === 'IMMEDIATE_RETURN' || missionPhase === 'EXITING') {
+            missionPhase = 'LANDING';
           }
-        } else if (missionPhase === 'IMMEDIATE_RETURN' || missionPhase === 'EXITING') {
-          missionPhase = 'LANDING';
+        }
+
+        // Update SLAM + Camera Visual Coverage + Deterministic Frustum Detection inside every substep
+        const sxM = vehicleGroup.position.x / 1000;
+        const szM = vehicleGroup.position.z / 1000;
+        if (vehicleGroup.position.y > 400) {
+          const scan = missionWorld.scan(sxM, szM);
+          slamMap.update(sxM, szM, scan);
+          slamMap.markCameraFov(sxM, szM, vehicleGroup.rotation.y, (68 * Math.PI) / 180, 4.0);
+          const cl = missionWorld.clearance(sxM, szM);
+          missionMinClearM = Math.min(missionMinClearM, cl);
+          if (cl < window.AirMouseMissionEngine.CRASH_M && (missionElapsedSec - missionLastCrashTime) > 1.5) {
+            missionCrashes++;
+            missionLastCrashTime = missionElapsedSec;
+          }
+          runOpticalFrustumPass(320, 220);
+        }
+
+        const last = missionTrailMeters[missionTrailMeters.length - 1];
+        if (!last || Math.hypot(sxM - last.x, szM - last.z) > 0.18) {
+          missionTrailMeters.push({ x: sxM, z: szM });
+          missionTrailPoints.push(new THREE.Vector3(sxM * 1000, vehicleGroup.position.y + 160, szM * 1000));
+          if (missionTrailLine && missionTrailPoints.length > 1) {
+            missionTrailLine.geometry.setFromPoints(missionTrailPoints);
+          }
         }
       }
 
@@ -2911,7 +2957,7 @@
         }
       }
 
-      updateLidarAndMap(true);
+      updateLidarAndMap(false);
       updateMissionUI();
     }
 
