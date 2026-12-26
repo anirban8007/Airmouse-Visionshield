@@ -412,26 +412,10 @@
     </div>
   </aside>
 
-  <!-- Bottom Action Bar: Downloads & Status Toast -->
+  <!-- Bottom Status Toast -->
   <footer id="cadFooter" class="fixed bottom-3 sm:bottom-5 left-1/2 -translate-x-1/2 z-20 w-[calc(100vw-1.5rem)] max-w-xl flex flex-col items-center gap-2 pointer-events-none">
     <!-- Non-blocking Status Toast -->
     <div id="statusToast" class="hidden glass-panel rounded-xl px-3.5 py-2 text-xs font-medium text-slate-800 shadow-lg pointer-events-auto"></div>
-
-    <div class="glass-panel rounded-2xl p-2 sm:px-3 sm:py-2.5 w-full flex flex-col sm:flex-row items-center justify-between gap-2 pointer-events-auto">
-      <div class="flex items-center gap-2 text-[11px] text-slate-600 px-1">
-        <span id="meshStats" class="font-mono-tech text-slate-700">Preparing CAD mesh...</span>
-      </div>
-      <div class="flex items-center gap-2 w-full sm:w-auto justify-center">
-        <button id="btnDownloadSTL" onclick="downloadSTL()" class="btn-studio flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shadow-sm">
-          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3"/></svg>
-          <span>Download .STL</span>
-        </button>
-        <button id="btnDownloadSTEP" onclick="downloadSTEP()" class="btn-studio flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-semibold shadow-sm">
-          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3"/></svg>
-          <span>Download .STEP</span>
-        </button>
-      </div>
-    </div>
   </footer>
 
   <script>
