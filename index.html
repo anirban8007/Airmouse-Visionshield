@@ -23,6 +23,7 @@
 
   <!-- Modular NIDAR AirMouse SLAM, Dijkstra Return & 3D Survivor Engine -->
   <script src="./mission_engine.js"></script>
+  <script src="./airmouse_final_drone.js"></script>
 
   <style>
     * {
@@ -92,7 +93,7 @@
             <h1 class="text-sm sm:text-[15px] font-bold tracking-tight text-slate-900 truncate">NIDAR &ldquo;AirMouse&rdquo; Prototype</h1>
           </div>
           <p class="text-[11px] leading-relaxed text-slate-600 mt-1">
-            Biomorphic hybrid indoor search-and-rescue drone featuring four ducted propellers, a 360&deg; RPLIDAR tower, a front optical camera, and articulated legs.
+            Biomorphic hybrid indoor search-and-rescue drone featuring four ducted propellers, a 360&deg; RPLIDAR tower, a front optical camera, and four biomorphic landing legs.
           </p>
         </div>
         <button id="btnToggleShowcase" onclick="toggleShowcasePanel()" class="btn-studio shrink-0 p-1.5 rounded-lg text-slate-500 hover:bg-slate-900/10 hover:text-slate-800" title="Collapse or expand showcase details" aria-label="Toggle Showcase Details">
@@ -128,7 +129,7 @@
                 <span class="font-semibold text-slate-900">3. Airframe &amp; Sensor Suite</span>
                 <span class="px-1.5 py-0.5 rounded bg-slate-900/10 text-slate-700 text-[9px] font-mono-tech font-semibold shrink-0">TEAM SPEC</span>
               </div>
-              <p class="text-slate-600">520 &times; 520 &times; 310 mm (+X Right, +Y Up, +Z Fwd) with 4 ducted rotors, 360&deg; RPLIDAR, and nose camera.</p>
+              <p class="text-slate-600">596 &times; 596 &times; 361 mm (+X Right, +Y Up, +Z Fwd) with 4 ducted rotors, 360&deg; RPLIDAR, and nose camera.</p>
             </div>
             <div class="rounded-xl bg-amber-500/10 px-2.5 py-1.5 border border-amber-500/20">
               <div class="flex items-center justify-between gap-1 mb-0.5">
@@ -389,7 +390,7 @@
       <p class="font-semibold text-slate-900">Dimensions &amp; Coordinate Frame</p>
       <ul class="list-disc pl-4 space-y-1 text-slate-600">
         <li>Units: <span class="font-mono-tech text-slate-800">millimeters (mm)</span></li>
-        <li>Envelope: <span class="font-mono-tech text-slate-800">520 &times; 520 &times; 310 mm</span> (feet at Y = 0 mm)</li>
+        <li>Envelope: <span class="font-mono-tech text-slate-800">596 &times; 596 &times; 361 mm</span> (feet at Y = 0 mm)</li>
         <li>Axes: <span class="font-mono-tech text-slate-800">+X</span> Right, <span class="font-mono-tech text-slate-800">+Y</span> Up, <span class="font-mono-tech text-slate-800">+Z</span> Nose Forward</li>
       </ul>
     </div>
@@ -462,7 +463,7 @@
 
     // Five Selectable Visual Frame Finishes (Visual Options Only — Same CAD Geometry)
     const FRAME_FINISHES = {
-      bone:   { name: 'Bone Composite', carapace: 0xeae6dc, trim: 0xc9c4b8, shroud: 0xe5e1d7, hex: '#eae6dc' },
+      bone:   { name: 'Bone Composite', carapace: 0xcfc7b6, trim: 0xc9c4b8, shroud: 0x1c2c34, hex: '#eae6dc' },
       slate:  { name: 'Matte Slate',    carapace: 0x475569, trim: 0x334155, shroud: 0x526072, hex: '#475569' },
       rescue: { name: 'Rescue Orange',  carapace: 0xea580c, trim: 0xc2410c, shroud: 0xf97316, hex: '#ea580c' },
       olive:  { name: 'Tactical Olive', carapace: 0x5c6b57, trim: 0x445040, shroud: 0x697864, hex: '#5c6b57' },
@@ -672,7 +673,7 @@
 
     // =========================================================================
     // BUILD NIDAR "AIRMOUSE" BIOMORPHIC HYBRID DRONE (IN MILLIMETERS)
-    // Envelope: 520 mm (X) x 310 mm (Y, feet at Y=0) x 520 mm (Z, nose +Z)
+    // Envelope: 596 mm (X) x 361 mm (Y, feet at Y=0) x 596 mm (Z, nose +Z)
     // =========================================================================
     function buildAirMouseDrone() {
       vehicleGroup = new THREE.Group();
@@ -681,349 +682,14 @@
       allVehicleMeshes = [];
       explodeParts = [];
 
-      // -----------------------------------------------------------------------
-      // 1. CENTRAL PROTECTIVE CARAPACE, INTERNAL ELECTRONICS & CAMERA
-      //    Matches Central Fuselage Exploded View specification drawing
-      // -----------------------------------------------------------------------
-      const fuselageGrp = new THREE.Group();
-      fuselageGrp.name = 'Central_Fuselage';
-      vehicleGroup.add(fuselageGrp);
-
-      // Upper Protective Carapace sub-assembly
-      const upperCarapaceGrp = new THREE.Group();
-      upperCarapaceGrp.name = 'Upper_Carapace_Assembly';
-      fuselageGrp.add(upperCarapaceGrp);
-
-      const upperShellGeo = new THREE.SphereGeometry(1, 28, 18);
-      addPart(upperCarapaceGrp, 'Upper_Protective_Carapace', upperShellGeo, MATERIALS.carapace, [0, 170, 0], [0, 0, 0], [66, 44, 128]);
-
-      [-1, 1].forEach((side) => {
-        const sLabel = side < 0 ? 'Left' : 'Right';
-        addPart(
-          upperCarapaceGrp,
-          `Side_Carapace_Fairing_${sLabel}`,
-          new THREE.BoxGeometry(16, 26, 130),
-          MATERIALS.carapace,
-          [side * 58, 162, 0],
-          [0, 0, side * -0.14]
-        );
-      });
-      registerExplodePart(upperCarapaceGrp, [0, 74, 0], 'Upper Carapace', [0, 192, -30], [-145, -32]);
-
-      // Internal Electronics Stack (Flight Controller, Power Distribution Board, Battery Pack)
-      // Enclosed inside the carapace when assembled; revealed in Exploded View per spec drawing
-      const fcGrp = new THREE.Group();
-      fcGrp.name = 'Flight_Controller_Assembly';
-      fuselageGrp.add(fcGrp);
-      addPart(fcGrp, 'Flight_Controller_PCB', new THREE.BoxGeometry(46, 5, 58), MATERIALS.pcbBoard, [0, 174, -4]);
-      addPart(fcGrp, 'Flight_Controller_MCU', new THREE.BoxGeometry(16, 3, 16), MATERIALS.darkCarbon, [0, 178, -4]);
-      registerExplodePart(fcGrp, [0, 28, 0], 'Flight Controller', [23, 175, -4], [140, -18]);
-
-      const pdbGrp = new THREE.Group();
-      pdbGrp.name = 'Power_Distribution_Assembly';
-      fuselageGrp.add(pdbGrp);
-      addPart(pdbGrp, 'Power_Distribution_Board', new THREE.BoxGeometry(48, 4.5, 62), MATERIALS.pcbBoard, [0, 164, -4]);
-      addPart(pdbGrp, 'Power_Regulator_Pads', new THREE.BoxGeometry(36, 3, 12), MATERIALS.copperJoint, [0, 167, 16]);
-      registerExplodePart(pdbGrp, [0, -8, 0], 'Power Distribution Board', [24, 164, -4], [150, 4]);
-
-      const batteryGrp = new THREE.Group();
-      batteryGrp.name = 'Battery_Pack_Assembly';
-      fuselageGrp.add(batteryGrp);
-      addPart(batteryGrp, 'Battery_Pack', new THREE.BoxGeometry(42, 22, 74), MATERIALS.batteryPack, [0, 148, -6]);
-      addPart(batteryGrp, 'Battery_Connector_Lead', new THREE.BoxGeometry(14, 10, 12), MATERIALS.copperJoint, [0, 150, -48]);
-      registerExplodePart(batteryGrp, [0, -48, 0], 'Battery Pack', [21, 148, -6], [140, 22]);
-
-      // Internal Structural Frame / Skeleton
-      const internalFrameGrp = new THREE.Group();
-      internalFrameGrp.name = 'Internal_Frame_Assembly';
-      fuselageGrp.add(internalFrameGrp);
-      addPart(
-        internalFrameGrp,
-        'Fuselage_Mid_Seam_Frame',
-        new THREE.CylinderGeometry(58, 56, 14, 24),
-        MATERIALS.darkCarbon,
-        [0, 156, 0],
-        [0, 0, 0],
-        [1.05, 1, 1.95]
-      );
-      registerExplodePart(internalFrameGrp, [0, -90, 0], 'Internal Frame', [-58, 156, 0], [-145, 14]);
-
-      // Lower Carapace Base Plate & Mandible Skids
-      const lowerCarapaceGrp = new THREE.Group();
-      lowerCarapaceGrp.name = 'Lower_Carapace_Assembly';
-      fuselageGrp.add(lowerCarapaceGrp);
-
-      const lowerShellGeo = new THREE.SphereGeometry(1, 24, 14);
-      addPart(lowerCarapaceGrp, 'Lower_Carapace_Belly', lowerShellGeo, MATERIALS.carapaceTrim, [0, 152, 0], [0, 0, 0], [60, 32, 118]);
-
-      [-1, 1].forEach((side) => {
-        const sLabel = side < 0 ? 'Left' : 'Right';
-        addStrut(lowerCarapaceGrp, `Front_Mandible_Upper_${sLabel}`, [side * 22, 132, 92], [side * 26, 106, 108], 5.5, MATERIALS.darkCarbon, 10);
-        addStrut(lowerCarapaceGrp, `Front_Mandible_Tip_${sLabel}`, [side * 26, 106, 108], [side * 16, 88, 96], 4.0, MATERIALS.carapaceTrim, 10);
-      });
-      registerExplodePart(lowerCarapaceGrp, [0, -142, 0], 'Lower Base Plate', [0, 128, 30], [-125, 34]);
-
-      // Front Optical Camera Module (+Z Nose)
-      const frontCameraGrp = new THREE.Group();
-      frontCameraGrp.name = 'Front_Camera_Assembly';
-      fuselageGrp.add(frontCameraGrp);
-
-      addPart(
-        frontCameraGrp,
-        'Front_Camera_Housing',
-        new THREE.BoxGeometry(44, 34, 32),
-        MATERIALS.darkCarbon,
-        [0, 160, 118]
-      );
-      addPart(
-        frontCameraGrp,
-        'Front_Camera_Bezel',
-        new THREE.CylinderGeometry(13, 14, 10, 20),
-        MATERIALS.metalSilver,
-        [0, 160, 134],
-        [Math.PI / 2, 0, 0]
-      );
-      addPart(
-        frontCameraGrp,
-        'Front_Camera_Lens',
-        new THREE.CylinderGeometry(9.5, 9.5, 6, 20),
-        MATERIALS.opticGlass,
-        [0, 160, 138],
-        [Math.PI / 2, 0, 0]
-      );
-      registerExplodePart(frontCameraGrp, [0, 10, 115], 'Front Camera Module', [0, 160, 136], [-130, 8]);
-
-      // -----------------------------------------------------------------------
-      // 2. PYRAMIDAL TRUSS BRIDGE & 360° RPLIDAR TOWER (Top reaches Y = 310 mm)
-      // -----------------------------------------------------------------------
-      const lidarGrp = new THREE.Group();
-      lidarGrp.name = 'RPLIDAR_Tower_Assembly';
-      vehicleGroup.add(lidarGrp);
-
-      // Pyramidal Truss Bridge sub-assembly
-      const trussBridgeGrp = new THREE.Group();
-      trussBridgeGrp.name = 'Truss_Bridge_Assembly';
-      lidarGrp.add(trussBridgeGrp);
-
-      addPart(trussBridgeGrp, 'Truss_Base_Plate', new THREE.BoxGeometry(68, 8, 88), MATERIALS.darkCarbon, [0, 206, 0]);
-      addPart(trussBridgeGrp, 'Truss_Top_Platform', new THREE.BoxGeometry(48, 7, 48), MATERIALS.darkCarbon, [0, 260, 0]);
-
-      const bY = 208, tY = 260;
-      const basePts = [
-        [-30, bY, -38], [30, bY, -38], [30, bY, 38], [-30, bY, 38]
-      ];
-      const topPts = [
-        [-20, tY, -20], [20, tY, -20], [20, tY, 20], [-20, tY, 20]
-      ];
-      for (let i = 0; i < 4; i++) {
-        addStrut(trussBridgeGrp, `Truss_Corner_Strut_${i + 1}`, basePts[i], topPts[i], 3.2, MATERIALS.darkCarbon, 8);
-        const next = (i + 1) % 4;
-        addStrut(trussBridgeGrp, `Truss_Cross_A_${i + 1}`, basePts[i], topPts[next], 2.0, MATERIALS.carapaceTrim, 6);
-        addStrut(trussBridgeGrp, `Truss_Cross_B_${i + 1}`, basePts[next], topPts[i], 2.0, MATERIALS.carapaceTrim, 6);
-      }
-      registerExplodePart(trussBridgeGrp, [0, 122, 0], 'Truss Bridge', [24, 234, 0], [125, -20]);
-
-      // 360° RPLIDAR Sensor Turret sub-assembly (Y = 263.5 to 310 mm)
-      const lidarTurretGrp = new THREE.Group();
-      lidarTurretGrp.name = 'RPLIDAR_Sensor_Assembly';
-      lidarGrp.add(lidarTurretGrp);
-
-      addPart(lidarTurretGrp, 'RPLIDAR_Base_Collar', new THREE.CylinderGeometry(28, 30, 12, 24), MATERIALS.darkCarbon, [0, 269, 0]);
-      addPart(lidarTurretGrp, 'RPLIDAR_Optical_Window', new THREE.CylinderGeometry(27, 27, 18, 24), MATERIALS.opticGlass, [0, 284, 0]);
-      addPart(lidarTurretGrp, 'RPLIDAR_Top_Cap', new THREE.CylinderGeometry(28, 28, 17, 24), MATERIALS.carapace, [0, 301.5, 0]);
-      registerExplodePart(lidarTurretGrp, [0, 185, 0], '360° RPLIDAR Sensor', [0, 290, 0], [115, -30]);
-
-      // -----------------------------------------------------------------------
-      // 3. FOUR DUCTED PROPELLERS & SUPPORT BOOMS (Overall 520 x 520 mm)
-      // Duct centers at X = ±165 mm, Z = ±165 mm; outer radius = 95 mm -> 260 mm * 2 = 520 mm
-      // -----------------------------------------------------------------------
-      const ductConfigs = [
-        { name: 'FL', x: -165, z:  165, dir:  1 },
-        { name: 'FR', x:  165, z:  165, dir: -1 },
-        { name: 'RL', x: -165, z: -165, dir: -1 },
-        { name: 'RR', x:  165, z: -165, dir:  1 }
-      ];
-
-      // Closed lathe profile for aerodynamic duct shroud (outer R = 95 mm, inner R = 86 mm, height = 42 mm)
-      const shroudProfile = [
-        new THREE.Vector2(86, -20),
-        new THREE.Vector2(93, -20),
-        new THREE.Vector2(95, -8),
-        new THREE.Vector2(95,  14),
-        new THREE.Vector2(91,  22),
-        new THREE.Vector2(86,  20),
-        new THREE.Vector2(85,   0),
-        new THREE.Vector2(86, -20)
-      ];
-      const shroudGeo = new THREE.LatheGeometry(shroudProfile, 36);
-
-      ductConfigs.forEach((cfg) => {
-        // Mounting boom (arm) from central fuselage to duct inner wall
-        const sx = Math.sign(cfg.x);
-        const sz = Math.sign(cfg.z);
-        const boomGrp = new THREE.Group();
-        boomGrp.name = `Rotor_Boom_Assembly_${cfg.name}`;
-        vehicleGroup.add(boomGrp);
-
-        addStrut(
-          boomGrp,
-          `Rotor_Boom_${cfg.name}`,
-          [sx * 46, 168, sz * 64],
-          [cfg.x - sx * 60, 186, cfg.z - sz * 60],
-          9.5,
-          MATERIALS.carapace,
-          12
-        );
-        registerExplodePart(
-          boomGrp,
-          [sx * 64, 18, sz * 64],
-          cfg.name === 'RR' ? 'Rotor Arms (4x)' : null,
-          [sx * 76, 177, sz * 86],
-          [90, -28]
-        );
-
-        // Tilted duct assembly group (slight inward dihedral ~4.5 deg per front/side drawings)
-        const ductGrp = new THREE.Group();
-        ductGrp.name = `Ducted_Propeller_${cfg.name}`;
-        ductGrp.position.set(cfg.x, 192, cfg.z);
-        ductGrp.rotation.z = sx * 0.08;
-        ductGrp.rotation.x = sz * -0.05;
-        vehicleGroup.add(ductGrp);
-        registerExplodePart(
-          ductGrp,
-          [sx * 112, 24, sz * 112],
-          cfg.name === 'FR' ? 'Ducted Shrouds (4x)' : null,
-          [95, 4, 0],
-          [85, 8]
-        );
-
-        // Outer aerodynamic duct ring
-        addPart(ductGrp, `Duct_Shroud_${cfg.name}`, shroudGeo, MATERIALS.ductShroud);
-
-        // Central brushless motor & stator support group (separates downward along rotor axis)
-        const motorGrp = new THREE.Group();
-        motorGrp.name = `Motor_Assembly_${cfg.name}`;
-        ductGrp.add(motorGrp);
-
-        addPart(motorGrp, `Motor_Housing_${cfg.name}`, new THREE.CylinderGeometry(16, 14, 24, 18), MATERIALS.darkCarbon, [0, -4, 0]);
-        addPart(motorGrp, `Motor_Cap_${cfg.name}`, new THREE.CylinderGeometry(10, 12, 6, 16), MATERIALS.metalSilver, [0, 10, 0]);
-
-        for (let s = 0; s < 3; s++) {
-          const ang = (s * Math.PI * 2) / 3 + 0.4;
-          const xOut = Math.cos(ang) * 86;
-          const zOut = Math.sin(ang) * 86;
-          addStrut(motorGrp, `Stator_Vane_${cfg.name}_${s + 1}`, [0, -10, 0], [xOut, -10, zOut], 3.2, MATERIALS.darkCarbon, 8);
-        }
-        registerExplodePart(
-          motorGrp,
-          [0, -48, 0],
-          cfg.name === 'FL' ? 'Brushless Motors (4x)' : null,
-          [0, -8, 0],
-          [-110, 18]
-        );
-
-        // Spinning 3-blade rotor hub group (separates upward along rotor axis)
-        const propGrp = new THREE.Group();
-        propGrp.name = `Propeller_Rotor_${cfg.name}`;
-        propGrp.position.set(0, 6, 0);
-        propGrp.userData.spinDir = cfg.dir;
-        ductGrp.add(propGrp);
-        propellerGroups.push(propGrp);
-
-        addPart(propGrp, `Prop_Hub_${cfg.name}`, new THREE.CylinderGeometry(9, 9, 8, 16), MATERIALS.propeller);
-
-        for (let b = 0; b < 3; b++) {
-          const bladePivot = new THREE.Group();
-          bladePivot.rotation.y = (b * Math.PI * 2) / 3;
-          propGrp.add(bladePivot);
-
-          addPart(
-            bladePivot,
-            `Prop_Blade_${cfg.name}_${b + 1}`,
-            new THREE.BoxGeometry(74, 2.8, 15),
-            MATERIALS.propeller,
-            [40, 0, 0],
-            [cfg.dir * 0.24, 0, 0]
-          );
-        }
-        registerExplodePart(
-          propGrp,
-          [0, 66, 0],
-          cfg.name === 'FL' ? '3-Blade Propellers (4x)' : null,
-          [0, 4, 0],
-          [-105, -26]
-        );
-      });
-
-      // -----------------------------------------------------------------------
-      // 4. FOUR ARTICULATED BIOMORPHIC ROBOTIC LEGS (Feet touch Y = 0 mm)
-      // Anodized copper-orange hip & knee clevis joints per engineering drawings
-      // -----------------------------------------------------------------------
-      const legConfigs = [
-        { name: 'FL', sx: -1, sz:  1, yaw:  0.42 },
-        { name: 'FR', sx:  1, sz:  1, yaw: -0.42 },
-        { name: 'RL', sx: -1, sz: -1, yaw: -0.42 },
-        { name: 'RR', sx:  1, sz: -1, yaw:  0.42 }
-      ];
-
-      legConfigs.forEach((leg) => {
-        const legGrp = new THREE.Group();
-        legGrp.name = `Biomorphic_Leg_${leg.name}`;
-        vehicleGroup.add(legGrp);
-
-        // Compute joint coordinates in vehicle frame (mm)
-        const hip = [leg.sx * 54, 134, leg.sz * 46];
-        const knee = [leg.sx * 124, 108, leg.sz * 82];
-        const ankle = [leg.sx * 168, 126, leg.sz * 108];
-        const foot = [leg.sx * 194, 0, leg.sz * 124];
-
-        // Hip clevis joint (anodized copper-orange)
-        addPart(legGrp, `Hip_Joint_${leg.name}`, new THREE.CylinderGeometry(12, 12, 22, 16), MATERIALS.copperJoint, hip, [Math.PI / 2, leg.yaw, 0]);
-        addPart(legGrp, `Hip_Pin_${leg.name}`, new THREE.CylinderGeometry(5, 5, 26, 12), MATERIALS.metalSilver, hip, [Math.PI / 2, leg.yaw, 0]);
-
-        // Upper femur link
-        addStrut(legGrp, `Femur_Link_${leg.name}`, hip, knee, 9.0, MATERIALS.carapace, 12);
-
-        // Mid-knee clevis joint (anodized copper-orange)
-        addPart(legGrp, `Knee_Joint_${leg.name}`, new THREE.CylinderGeometry(11, 11, 22, 16), MATERIALS.copperJoint, knee, [Math.PI / 2, leg.yaw, 0]);
-        addPart(legGrp, `Knee_Pin_${leg.name}`, new THREE.CylinderGeometry(4.5, 4.5, 25, 12), MATERIALS.metalSilver, knee, [Math.PI / 2, leg.yaw, 0]);
-
-        // Secondary upper-tibia bridge
-        addStrut(legGrp, `Tibia_Bridge_${leg.name}`, knee, ankle, 8.5, MATERIALS.carapace, 12);
-
-        // Outer knee/ankle actuator joint (anodized copper-orange)
-        addPart(legGrp, `Ankle_Joint_${leg.name}`, new THREE.CylinderGeometry(11.5, 11.5, 24, 16), MATERIALS.copperJoint, ankle, [Math.PI / 2, leg.yaw, 0]);
-        addPart(legGrp, `Ankle_Pin_${leg.name}`, new THREE.CylinderGeometry(4.5, 4.5, 27, 12), MATERIALS.metalSilver, ankle, [Math.PI / 2, leg.yaw, 0]);
-
-        // Tapered lower leg / foot spike descending cleanly to Y = 0 mm
-        const vTop = new THREE.Vector3(ankle[0], ankle[1], ankle[2]);
-        const vBot = new THREE.Vector3(foot[0], foot[1] + 5, foot[2]);
-        const dir = new THREE.Vector3().subVectors(vBot, vTop);
-        const legLen = dir.length();
-        const lowerLegGeo = new THREE.CylinderGeometry(9.5, 4.2, legLen, 12);
-        const lowerLegMesh = new THREE.Mesh(lowerLegGeo, MATERIALS.carapace);
-        lowerLegMesh.name = `Tibia_Taper_Leg_${leg.name}`;
-        lowerLegMesh.position.copy(new THREE.Vector3().addVectors(vTop, vBot).multiplyScalar(0.5));
-        lowerLegMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir.clone().normalize());
-        lowerLegMesh.castShadow = true;
-        lowerLegMesh.receiveShadow = true;
-        legGrp.add(lowerLegMesh);
-        allVehicleMeshes.push(lowerLegMesh);
-
-        // Rubberized foot tip pad resting on Y = 0 mm
-        addPart(legGrp, `Foot_Tip_${leg.name}`, new THREE.SphereGeometry(5, 12, 10), MATERIALS.darkCarbon, [foot[0], 5, foot[2]]);
-
-        registerExplodePart(
-          legGrp,
-          [leg.sx * 84, -68, leg.sz * 84],
-          leg.name === 'FR' ? 'Biomorphic Legs (4x)' : null,
-          [ankle[0], ankle[1] - 25, ankle[2]],
-          [92, 26]
-        );
+      // Final Fusion design, loaded from airmouse_final_drone.js
+      window.AirMouseFinal.build({
+        THREE, MATERIALS, vehicleGroup, propellerGroups, addPart, registerExplodePart
       });
 
       initExplodeLabelDOM();
       initDisplayModeMaterials();
+      window.AirMouseFinal.setExportColors(allVehicleMeshes);
       return vehicleGroup;
     }
 
@@ -1242,8 +908,8 @@
             <span>Carbon</span>
           </span>
           <span class="inline-flex items-center gap-1">
-            <span class="w-2.5 h-2.5 rounded-full bg-[#d96b27] inline-block"></span>
-            <span>Joints</span>
+            <span class="w-2.5 h-2.5 rounded-full bg-[#ea580c] inline-block"></span>
+            <span>Foot Tips</span>
           </span>
           <span class="inline-flex items-center gap-1">
             <span class="w-2.5 h-2.5 rounded-full bg-[#1f6f50] inline-block"></span>
@@ -1343,10 +1009,10 @@
       keyLight.shadow.mapSize.height = 2048;
       keyLight.shadow.camera.near = 100;
       keyLight.shadow.camera.far = 1600;
-      keyLight.shadow.camera.left = -450;
-      keyLight.shadow.camera.right = 450;
-      keyLight.shadow.camera.top = 450;
-      keyLight.shadow.camera.bottom = -450;
+      keyLight.shadow.camera.left = -560;
+      keyLight.shadow.camera.right = 560;
+      keyLight.shadow.camera.top = 560;
+      keyLight.shadow.camera.bottom = -560;
       keyLight.shadow.bias = -0.0005;
       studioGroup.add(keyLight);
 
@@ -1569,10 +1235,10 @@
 
         const container = document.getElementById('viewport');
         scene = new THREE.Scene();
-        scene.fog = new THREE.Fog(0xe4e0d5, 1100, 2600);
+        scene.fog = new THREE.Fog(0xe4e0d5, 1500, 3000);
 
         camera = new THREE.PerspectiveCamera(36, window.innerWidth / window.innerHeight, 5, 40000);
-        camera.position.set(440, 320, 520);
+        camera.position.set(450, 590, 790);
 
         renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: false });
         renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -1589,9 +1255,9 @@
         controls = new THREE.OrbitControls(camera, renderer.domElement);
         controls.enableDamping = true;
         controls.dampingFactor = 0.06;
-        controls.target.set(0, 145, 0);
+        controls.target.set(0, 170, 0);
         controls.minDistance = 260;
-        controls.maxDistance = 1500;
+        controls.maxDistance = 1900;
         controls.maxPolarAngle = Math.PI * 0.495;
         controls.autoRotate = autoRotateEnabled;
         controls.autoRotateSpeed = 0.9;
@@ -1726,13 +1392,13 @@
         resetMission();
       } else {
         missionRunning = false;
-        if (scene) scene.fog = new THREE.Fog(0xe4e0d5, 1100, 2600);
+        if (scene) scene.fog = new THREE.Fog(0xe4e0d5, 1500, 3000);
         if (vehicleGroup) {
           vehicleGroup.position.set(0, 0, 0);
           vehicleGroup.rotation.set(0, 0, 0);
         }
         if (controls) {
-          controls.maxDistance = 1500;
+          controls.maxDistance = 1900;
           controls.minDistance = 260;
           controls.autoRotate = autoRotateEnabled;
         }
@@ -1747,15 +1413,15 @@
     function setCameraView(view) {
       if (!isInitialized && !initScene()) return;
       if (!camera || !controls) return;
-      const target = new THREE.Vector3(0, 145, 0);
+      const target = new THREE.Vector3(0, 170, 0);
       if (view === 'iso') {
-        camera.position.set(440, 320, 520);
+        camera.position.set(450, 590, 790);
       } else if (view === 'top') {
-        camera.position.set(0, 780, 10);
+        camera.position.set(0, 1150, 10);
       } else if (view === 'front') {
-        camera.position.set(0, 180, 680);
+        camera.position.set(0, 210, 860);
       } else if (view === 'side') {
-        camera.position.set(680, 180, 0);
+        camera.position.set(860, 210, 0);
       }
       controls.target.copy(target);
       controls.update();
@@ -1853,9 +1519,9 @@
       // Gently frame the expanded assembly if the camera is zoomed in closely
       if (isExploded && camera && controls) {
         const dist = camera.position.distanceTo(controls.target);
-        if (dist < 860) {
+        if (dist < 1450) {
           const dir = camera.position.clone().sub(controls.target).normalize();
-          camera.position.copy(controls.target).addScaledVector(dir, 900);
+          camera.position.copy(controls.target).addScaledVector(dir, 1500);
           controls.update();
         }
       }
@@ -2319,7 +1985,7 @@
       if (!vehicleGroup || !lidarRaysLine || !missionWorld || !slamMap) return;
       const xM = vehicleGroup.position.x / 1000;
       const zM = vehicleGroup.position.z / 1000;
-      const oy = vehicleGroup.position.y + 284;
+      const oy = vehicleGroup.position.y + 347;
 
       const scan = missionWorld.scan(xM, zM);
       if (missionRunning && vehicleGroup.position.y > 400) {
@@ -2644,7 +2310,7 @@
       const W = canvas.width;
       const H = canvas.height;
 
-      const camOffset = new THREE.Vector3(0, 165, 148).applyAxisAngle(new THREE.Vector3(0, 1, 0), vehicleGroup.rotation.y);
+      const camOffset = new THREE.Vector3(0, 182, 150).applyAxisAngle(new THREE.Vector3(0, 1, 0), vehicleGroup.rotation.y);
       const lookOffset = new THREE.Vector3(0, 120, 1050).applyAxisAngle(new THREE.Vector3(0, 1, 0), vehicleGroup.rotation.y);
       onboardCamera.position.copy(vehicleGroup.position).add(camOffset);
       onboardCamera.lookAt(vehicleGroup.position.clone().add(lookOffset));
