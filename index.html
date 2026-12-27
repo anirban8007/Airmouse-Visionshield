@@ -3,28 +3,41 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NIDAR "AirMouse" Prototype — Interactive 3D CAD Viewer</title>
+  <title>NIDAR "AirMouse" Rev 6 — Interactive 3D Viewer</title>
 
-  <!-- Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com"></script>
-
-  <!-- Google Fonts: Inter & JetBrains Mono -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
-
-  <!-- Three.js r128 & OrbitControls from CDN -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-
-  <!-- Browser AI Person Detection (TF.js + COCO-SSD, non-blocking) -->
-  <script defer src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
-
-  <!-- Modular NIDAR AirMouse SLAM, Dijkstra Return & 3D Survivor Engine -->
+  <!-- Local studio dependencies. Detection services are optional. -->
+  <script src="./lib/tailwind.js"></script>
+  <script src="./lib/three.min.js"></script>
+  <script src="./lib/controls.js"></script>
   <script src="./mission_engine.js"></script>
   <script src="./airmouse_final_drone.js"></script>
-
+  <style>
+    #partPicker { width: 247px; }
+    #inspectPart { width:100%; color:#133146; background:transparent; font-size:12px; font-weight:650; padding:4px; }
+    #focusNote {max-width:230px; font-size:11px; padding:3px; line-height:1.45; color:#354754;}
+    .buildDocs {display:flex;gap:7px;margin-top:10px;}
+    .buildDocs a {display:block;flex:1;padding:8px 4px;text-align:center;border-radius:9px;color:#075e57;background:#def1eb;border:1px solid #bbdcd4;font-size:11px;font-weight:700;}
+    .buildDocs a:hover {color:white;background:#075e57;}
+    @media(max-width:860px){
+      #cadHeader {max-width:310px;}
+      #cadNav {max-width:49vw;}
+      #partPicker {max-width:100%;}
+    }
+    @media(max-width:700px){
+      #cadHeader {top:7px;left:8px;max-width:none;width:calc(100vw - 16px);max-height:56vh;}
+      #cadHeader .introBrief, #displayLegend {display:none;}
+      #cadHeader>div {padding:8px 11px;}
+      #cadHeader>div>div {margin-top:4px;}
+      #cadNav {left:8px;right:8px;top:auto;bottom:89px;max-width:none;align-items:center;gap:3px;}
+      #cadNav>div {padding:3px 6px;max-width:100%;}
+      #cadNav button {font-size:10px;padding:4px 7px;}
+      #cadFooter {bottom:5px;}
+      #focusNote {display:none;}
+      #cadFooter>div:last-child {padding:5px;gap:4px;}
+      #specsDrawer {top:143px;max-height:56vh;}
+      #missionGCS {bottom:84px;max-height:58vh;}
+    }
+  </style>
   <style>
     * {
       box-sizing: border-box;
@@ -90,10 +103,10 @@
         <div class="min-w-0">
           <div class="flex items-center gap-2">
             <span class="w-2.5 h-2.5 rounded-full bg-orange-500 shadow-sm shrink-0"></span>
-            <h1 class="text-sm sm:text-[15px] font-bold tracking-tight text-slate-900 truncate">NIDAR &ldquo;AirMouse&rdquo; Prototype</h1>
+            <h1 class="text-sm sm:text-[15px] font-bold tracking-tight text-slate-900 truncate">NIDAR &ldquo;AirMouse&rdquo; · Rev 6</h1>
           </div>
-          <p class="text-[11px] leading-relaxed text-slate-600 mt-1">
-            Biomorphic hybrid indoor search-and-rescue drone featuring four ducted propellers, a 360&deg; RPLIDAR tower, a front optical camera, and four biomorphic landing legs.
+          <p class="introBrief text-[11px] leading-relaxed text-slate-600 mt-1">
+            Indoor search-and-rescue prototype with a rotating LiDAR, a front camera, TF-Luna ranging and downward optical flow.
           </p>
         </div>
         <button id="btnToggleShowcase" onclick="toggleShowcasePanel()" class="btn-studio shrink-0 p-1.5 rounded-lg text-slate-500 hover:bg-slate-900/10 hover:text-slate-800" title="Collapse or expand showcase details" aria-label="Toggle Showcase Details">
@@ -101,6 +114,10 @@
         </button>
       </div>
 
+      <div class="buildDocs" aria-label="Build documents">
+        <a href="./NIDAR_AirMouse_Assembly_Guide_Rev6.pdf" download>Assembly guide ↓ PDF</a>
+        <a href="./NIDAR_AirMouse_Screws_Rev6.pdf" download>Screw list ↓ PDF</a>
+      </div>
       <!-- Collapsible Showcase Content (Facts, Visual Finishes, Scenario Presets) -->
       <div id="showcaseDetails" class="space-y-3">
         <!-- Four Mission Facts (Clearly Distinguishing Competition Reqs vs Team Spec / Status) -->
@@ -129,7 +146,7 @@
                 <span class="font-semibold text-slate-900">3. Airframe &amp; Sensor Suite</span>
                 <span class="px-1.5 py-0.5 rounded bg-slate-900/10 text-slate-700 text-[9px] font-mono-tech font-semibold shrink-0">TEAM SPEC</span>
               </div>
-              <p class="text-slate-600">596 &times; 596 &times; 361 mm (+X Right, +Y Up, +Z Fwd) with 4 ducted rotors, 360&deg; RPLIDAR, and nose camera.</p>
+              <p class="text-slate-600">596 &times; 596 &times; 306 mm printed frame. Four EMAX ECO II 2807 motors on Ø19 mm bolt circles.</p>
             </div>
             <div class="rounded-xl bg-amber-500/10 px-2.5 py-1.5 border border-amber-500/20">
               <div class="flex items-center justify-between gap-1 mb-0.5">
@@ -231,6 +248,19 @@
       </button>
     </div>
 
+    <div id="partPicker" class="glass-panel rounded-xl p-2">
+      <select id="inspectPart" aria-label="Inspect a Rev 6 assembly" onchange="inspectMount(this.value)">
+        <option value="full">Rev 6 · Full assembly</option>
+        <option value="mount">EMAX · Ø19 bolt circle</option>
+        <option value="nose">TF-Luna · Camera</option>
+        <option value="flow">PMW3901 · Underside</option>
+        <option value="deck">BEC · Internal deck</option>
+        <option value="cooler">Pi cooler · Pixhawk</option>
+        <option value="fan">Exhaust · Inner dome</option>
+        <option value="battery">Battery · Rear strap</option>
+      </select>
+      <p id="focusNote" hidden></p>
+    </div>
     <!-- Compact Color Legend for Active Display Mode -->
     <div id="displayLegend" class="glass-panel rounded-xl px-2.5 py-1.5 text-[10px] text-slate-700 flex flex-wrap items-center justify-end gap-x-2.5 gap-y-1 max-w-[260px]">
       <!-- Populated dynamically by updateDisplayLegend() -->
@@ -390,7 +420,7 @@
       <p class="font-semibold text-slate-900">Dimensions &amp; Coordinate Frame</p>
       <ul class="list-disc pl-4 space-y-1 text-slate-600">
         <li>Units: <span class="font-mono-tech text-slate-800">millimeters (mm)</span></li>
-        <li>Envelope: <span class="font-mono-tech text-slate-800">596 &times; 596 &times; 361 mm</span> (feet at Y = 0 mm)</li>
+        <li>Illustrative assembly: <span class="font-mono-tech text-slate-800">596 &times; 596 &times; 361 mm</span> with example LiDAR feet; printed frame height 306 mm.</li>
         <li>Axes: <span class="font-mono-tech text-slate-800">+X</span> Right, <span class="font-mono-tech text-slate-800">+Y</span> Up, <span class="font-mono-tech text-slate-800">+Z</span> Nose Forward</li>
       </ul>
     </div>
@@ -398,7 +428,7 @@
       <p class="font-semibold text-slate-900">NIDAR AirMouse Rulebook Alignment</p>
       <ul class="list-disc pl-4 space-y-1 text-slate-600">
         <li><strong>Mission:</strong> Autonomous GPS-denied indoor entry, corridor/room navigation, live 2D mapping, tagging of up to 6 survivors by grid box, live onboard camera feed, and exit through the same entry point within 30 min.</li>
-        <li><strong>Hardware Integrity:</strong> Uses only the team-specified 360&deg; RPLIDAR, front optical camera, ducted propeller guards, carapace, and biomorphic legs.</li>
+        <li><strong>Hardware Integrity:</strong> 22 printed pieces. The BEC, PMW3901 and TF-Luna are reference envelopes; other bought parts are simplified. The mission demo does not simulate the new sensors individually.</li>
         <li><strong>Disclaimer:</strong> Browser simulation is for mission concept visualization only and does not validate physical flight performance.</li>
       </ul>
     </div>
@@ -406,8 +436,8 @@
       <p class="font-semibold text-slate-900">Export Format Details &amp; Limitations</p>
       <ul class="list-disc pl-4 space-y-1 text-slate-600">
         <li><strong>Vehicle Only:</strong> Studio floor, mission arena, LIDAR rays, shadows, and lights are strictly excluded from all exports.</li>
-        <li><strong>Binary STL:</strong> Closed manifold mesh with consistent outward-facing normals for 3D slicing. Standard STL does not store colors or part names.</li>
-        <li><strong>STEP AP214:</strong> Valid ISO 10303-21 assembly preserving separate named solids and per-part RGB colors. Because a single-file browser app cannot run the native C++ Open CASCADE kernel, geometry is exported as planar <span class="font-mono-tech">FACETED_BREP</span> solids rather than editable NURBS surfaces.</li>
+        <li><strong>Binary STL:</strong> Display assembly including illustrative hardware, not a printable part set. Print individual parts from the separate Rev 6 CAD package.</li>
+        <li><strong>STEP AP214:</strong> Faceted viewer export only. Not the original Fusion solids or the revision-controlled print package.</li>
       </ul>
     </div>
   </aside>
@@ -687,7 +717,7 @@
       return (
         name.startsWith('Flight_Controller_') ||
         name.startsWith('Power_Distribution_') ||
-        name.startsWith('Power_Regulator_') ||
+        name.startsWith('Power_Regulator_') || name.startsWith('TF_Luna') || name.startsWith('PMW3901') || name.startsWith('Exhaust_') ||
         name.startsWith('Battery_') ||
         name === 'Fuselage_Mid_Seam_Frame' ||
         name.startsWith('Motor_Housing_') ||
@@ -1222,7 +1252,7 @@
         scene.fog = new THREE.Fog(0xe4e0d5, 1500, 3000);
 
         camera = new THREE.PerspectiveCamera(36, window.innerWidth / window.innerHeight, 5, 40000);
-        camera.position.set(450, 590, 790);
+        camera.position.set(550, 680, 955);
 
         renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: false });
         renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -1279,7 +1309,24 @@
         buildMissionArena().then(() => {
           if (appMode === 'mission') resetMission();
         });
-        initVisionBackends();
+        const options = new URLSearchParams(location.search);
+        if (options.get('vision') === 'online') {
+          const loadModule = url => new Promise((resolve,reject) => {
+            const tag=document.createElement('script');
+            tag.src=url;
+            tag.onload=resolve;
+            tag.onerror=reject;
+            document.head.appendChild(tag);
+          });
+          loadModule('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js')
+            .then(()=>loadModule('https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js'))
+            .then(initVisionBackends,initVisionBackends);
+        } else if (options.get('vision') === 'server') {
+          initVisionBackends();
+        } else {
+          updateVisionBadge('Sim: Optical + Depth', 'bg-sky-500/15 text-sky-800');
+        }
+        if (window.innerWidth<=700) toggleShowcasePanel(true);
 
         // Onboard front optical camera attached to the drone's Front_Camera_Lens
         onboardCamera = new THREE.PerspectiveCamera(68, 320 / 200, 20, 18000);
@@ -1289,6 +1336,13 @@
         updateMeshStats();
         window.addEventListener('resize', onWindowResize);
 
+        if(camera.aspect>=1 && camera.aspect<1.58) camera.position.sub(controls.target).multiplyScalar(1.58/camera.aspect).add(controls.target);
+        if(camera.aspect<1) {
+          controls.maxDistance=3400;
+          camera.position.sub(controls.target).multiplyScalar(1.26/camera.aspect).add(controls.target);
+          controls.update();
+        }
+        frameStudio();
         isInitialized = true;
         animate();
         return true;
@@ -1299,9 +1353,22 @@
       }
     }
 
+    function frameStudio() {
+      const w=window.innerWidth, h=window.innerHeight;
+      camera.clearViewOffset();
+      if(appMode!=='cad') return;
+      const shift=w>=1050 ? Math.min(124,w*0.087) : 0;
+      if(w>700 && w<1050) toggleShowcasePanel(true);
+      camera.setViewOffset(w,h,-shift,w<=700 ? 45 : 0,w,h);
+      if (scene.fog && w<900) {
+        scene.fog.near=3300;
+        scene.fog.far=6200;
+      }
+    }
     function onWindowResize() {
       if (!camera || !renderer) return;
       camera.aspect = window.innerWidth / window.innerHeight;
+      frameStudio();
       camera.updateProjectionMatrix();
       renderer.setSize(window.innerWidth, window.innerHeight);
     }
@@ -1318,7 +1385,7 @@
       });
       const el = document.getElementById('meshStats');
       if (el) {
-        el.textContent = `${allVehicleMeshes.length} named parts • ${Math.round(triCount).toLocaleString()} tris • mm`;
+        el.textContent = `${allVehicleMeshes.length} meshes • ${Math.round(triCount).toLocaleString()} tris • mm`;
       }
     }
 
@@ -1335,8 +1402,11 @@
 
     function setAppMode(mode) {
       if (!isInitialized && !initScene()) return;
+      if (activeDetail !== 'full') restoreAssembly();
+      document.getElementById('partPicker').hidden = mode !== 'cad';
       appMode = mode;
       const isMission = (mode === 'mission');
+      frameStudio();
 
       // Toggle button active states
       const btnCAD = document.getElementById('btnModeCAD');
@@ -1394,19 +1464,73 @@
     // =========================================================================
     // CAD STUDIO CAMERA PRESETS & UI TOGGLES
     // =========================================================================
+    const detailViews = {
+      mount: [/^Rotor_Boom_FR$/, [202,176,202], [19,84,21], 'Four M3 holes, Ø19 mm bolt circle. The recess clears a rotating retainer, not a fifth fixing.'],
+      nose: [/^(Front_Camera|TF_Luna|Lower_Carapace|Upper_Protective)/,[0,168,122],[60,12,175],'The TF-Luna faces forward below the camera. Its two M2 pilots are 30.5 mm apart.'],
+      flow: [/^(Lower_Carapace|PMW3901)/,[0,98,37],[45,-155,-35],'PMW3901 case below the hull. The blue marker indicates viewing direction, not the exact lens location.'],
+      deck: [/^(Fuselage_Mid|Power_)/,[0,183,42],[56,177,132],'The green 38 × 20 mm BEC envelope sits forward of the controller. The 12 mm height is assumed.'],
+      cooler: [/^(Fuselage_Mid|Power_|Flight_Controller|Pixhawk_)/,[0,211,0],[206,34,-101],'The 19.5 mm Pi stack leaves 7 mm to the tray. Insert from the rear before fitting the tray.'],
+      fan: [/^(Upper_Protective|Exhaust_)/,[0,230,-89],[20,-128,105],'33.5 × 33.5 × 13 mm exhaust. The outlet points through the rear vents.'],
+      battery: [/^(Lower_Carapace|Battery_)/,[0,138,-20],[131,205,-143],'130 × 77 × 45 mm battery. The 20 mm strap wraps under the tray, not under the hull.']
+    };
+    let activeDetail = 'full';
+    function restoreAssembly() {
+      activeDetail='full';
+      document.getElementById('inspectPart').value='full';
+      document.getElementById('focusNote').hidden=true;
+      allVehicleMeshes.forEach(m => { m.visible=true; });
+      studioGroup.children.forEach(o => { if (!o.isLight) o.visible=true; });
+      controls.minDistance=260;
+      controls.maxPolarAngle=Math.PI*0.495;
+    }
+    function inspectMount(id) {
+      if (!isInitialized || appMode !== 'cad') return;
+      setExplodedInstant(false);
+      updateExplodeButtonUI();
+      if (activeDetail !== 'full') restoreAssembly();
+      if (!detailViews[id]) {
+        setCameraView('iso');
+        return;
+      }
+      activeDetail=id;
+      document.getElementById('inspectPart').value=id;
+      const [keep,target,delta,note]=detailViews[id];
+      const readout=document.getElementById('focusNote');
+      readout.textContent=note;
+      readout.hidden=false;
+      if (autoRotateEnabled) toggleAutoRotate();
+      if (idleTimer) clearTimeout(idleTimer);
+      controls.autoRotate=false;
+      controls.minDistance=40;
+      controls.maxPolarAngle=Math.PI*0.99;
+      allVehicleMeshes.forEach(m => { m.visible=keep.test(m.name); });
+      studioGroup.children.forEach(o => { if (!o.isLight) o.visible=false; });
+      controls.target.set(...target);
+      camera.position.copy(controls.target).add(new THREE.Vector3(...delta).multiplyScalar(Math.max(1,1.18/camera.aspect)));
+      controls.update();
+      if(window.innerWidth<=700) toggleShowcasePanel(true);
+    }
     function setCameraView(view) {
+      if (activeDetail !== 'full') restoreAssembly();
+      if (isExploded) setExplodedInstant(false);
       if (!isInitialized && !initScene()) return;
       if (!camera || !controls) return;
       const target = new THREE.Vector3(0, 170, 0);
       if (view === 'iso') {
-        camera.position.set(450, 590, 790);
+        camera.position.set(550, 680, 955);
       } else if (view === 'top') {
         camera.position.set(0, 1150, 10);
       } else if (view === 'front') {
-        camera.position.set(0, 210, 860);
+        camera.position.set(0, 210, 1110);
       } else if (view === 'side') {
-        camera.position.set(860, 210, 0);
+        camera.position.set(1110, 210, 0);
       }
+      if(camera.aspect>=1 && camera.aspect<1.58) camera.position.sub(target).multiplyScalar(1.58/camera.aspect).add(target);
+      if(camera.aspect<1) {
+        controls.maxDistance=3400;
+        camera.position.sub(target).multiplyScalar(1.26/camera.aspect).add(target);
+      }
+      frameStudio();
       controls.target.copy(target);
       controls.update();
     }
@@ -1493,6 +1617,8 @@
       if (appMode !== 'cad') {
         setAppMode('cad');
       }
+      if (activeDetail !== 'full') setCameraView('iso');
+      if(!isExploded) toggleShowcasePanel(true);
       isExploded = !isExploded;
       explodeStartProgress = explodeProgress;
       explodeTargetProgress = isExploded ? 1 : 0;
@@ -1638,13 +1764,12 @@
     }
 
     async function initVisionBackends() {
-      // 1. Probe local Python YOLO + YuNet/SFace bridge (localhost:8000 or same origin)
-      const healthUrl = (window.location.port === '8000' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
-        ? `${window.location.origin}/api/health`
-        : 'http://127.0.0.1:8000/api/health';
+      // Optional same-origin inference bridge, only when explicitly enabled
+      const healthUrl = window.location.origin + '/api/health';
       try {
         const ctrl = new AbortController();
         const tid = setTimeout(() => ctrl.abort(), 1400);
+        if (!/^https?:$/.test(location.protocol) || new URLSearchParams(location.search).get('vision')!=='server') throw new Error('No configured server');
         const r = await fetch(healthUrl, { signal: ctrl.signal });
         clearTimeout(tid);
         if (r.ok) {
@@ -2222,9 +2347,7 @@
           try {
             const boxesOut = [];
             if (localBackendReady) {
-              const apiUrl = (window.location.port === '8000' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
-                ? `${window.location.origin}/api/detect`
-                : 'http://127.0.0.1:8000/api/detect';
+              const apiUrl = window.location.origin + '/api/detect';
               const dataUrl = canvas.toDataURL('image/jpeg', 0.78);
               const t0 = performance.now();
               const resp = await fetch(apiUrl, {
@@ -2813,8 +2936,8 @@
         });
 
         const blob = new Blob([arrayBuffer], { type: 'application/octet-stream' });
-        triggerDownload(blob, 'nidar_airmouse_drone.stl');
-        showToast(`Downloaded nidar_airmouse_drone.stl (${totalTris.toLocaleString()} triangles, mm).`);
+        triggerDownload(blob, 'airmouse_rev6_visual_only.stl');
+        showToast(`Downloaded airmouse_rev6_visual_only.stl (${totalTris.toLocaleString()} triangles, mm).`);
       } catch (err) {
         console.error('STL export error:', err);
         showToast('STL export failed: ' + err.message);
@@ -2837,7 +2960,7 @@
         lines.push('ISO-10303-21;');
         lines.push('HEADER;');
         lines.push("FILE_DESCRIPTION(('NIDAR AirMouse Biomorphic Hybrid Drone - Faceted B-Rep Assembly (mm)'),'2;1');");
-        lines.push(`FILE_NAME('nidar_airmouse_drone.step','${new Date().toISOString().split('.')[0]}',('NIDAR Flight Lab'),('NIDAR'),'Browser AP214 Generator','','');`);
+        lines.push(`FILE_NAME('airmouse_rev6_visual_only.step','${new Date().toISOString().split('.')[0]}',('NIDAR Flight Lab'),('NIDAR'),'Browser AP214 Generator','','');`);
         lines.push("FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));");
         lines.push('ENDSEC;');
         lines.push('DATA;');
@@ -2946,8 +3069,8 @@
         lines.push('END-ISO-10303-21;');
 
         const blob = new Blob([lines.join('\n')], { type: 'application/step;charset=utf-8' });
-        triggerDownload(blob, 'nidar_airmouse_drone.step');
-        showToast(`Downloaded nidar_airmouse_drone.step (${brepIds.length} named solids, AP214 faceted B-Rep).`);
+        triggerDownload(blob, 'airmouse_rev6_visual_only.step');
+        showToast(`Downloaded airmouse_rev6_visual_only.step (${brepIds.length} named solids, AP214 faceted B-Rep).`);
       } catch (err) {
         console.error('STEP export error:', err);
         showToast('STEP export failed: ' + err.message);
