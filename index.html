@@ -15,9 +15,6 @@
     #partPicker { width: 247px; }
     #inspectPart { width:100%; color:#133146; background:transparent; font-size:12px; font-weight:650; padding:4px; }
     #focusNote {max-width:230px; font-size:11px; padding:3px; line-height:1.45; color:#354754;}
-    .buildDocs {display:flex;gap:7px;margin-top:10px;}
-    .buildDocs a {display:block;flex:1;padding:8px 4px;text-align:center;border-radius:9px;color:#075e57;background:#def1eb;border:1px solid #bbdcd4;font-size:11px;font-weight:700;}
-    .buildDocs a:hover {color:white;background:#075e57;}
     @media(max-width:860px){
       #cadHeader {max-width:310px;}
       #cadNav {max-width:49vw;}
@@ -114,10 +111,6 @@
         </button>
       </div>
 
-      <div class="buildDocs" aria-label="Build documents">
-        <a href="./NIDAR_AirMouse_Assembly_Guide_Rev6.pdf" download>Assembly guide ↓ PDF</a>
-        <a href="./NIDAR_AirMouse_Screws_Rev6.pdf" download>Screw list ↓ PDF</a>
-      </div>
       <!-- Collapsible Showcase Content (Facts, Visual Finishes, Scenario Presets) -->
       <div id="showcaseDetails" class="space-y-3">
         <!-- Four Mission Facts (Clearly Distinguishing Competition Reqs vs Team Spec / Status) -->
@@ -217,6 +210,7 @@
       <button onclick="setCameraView('top')" class="btn-studio px-2.5 py-1.5 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-900/10" title="Top View">Top</button>
       <button onclick="setCameraView('front')" class="btn-studio px-2.5 py-1.5 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-900/10" title="Front View">Front</button>
       <button onclick="setCameraView('side')" class="btn-studio px-2.5 py-1.5 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-900/10" title="Side View">Side</button>
+      <button onclick="setCameraView('bottom')" class="btn-studio px-2.5 py-1.5 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-900/10" title="Bottom View">Bottom</button>
     </div>
 
     <!-- Display Mode Switcher (Showcase, Wireframe, X-Ray) -->
@@ -1272,7 +1266,7 @@
         controls.target.set(0, 170, 0);
         controls.minDistance = 260;
         controls.maxDistance = 1900;
-        controls.maxPolarAngle = Math.PI * 0.495;
+        controls.maxPolarAngle = Math.PI * 0.99;
         controls.autoRotate = autoRotateEnabled;
         controls.autoRotateSpeed = 0.9;
 
@@ -1481,7 +1475,7 @@
       allVehicleMeshes.forEach(m => { m.visible=true; });
       studioGroup.children.forEach(o => { if (!o.isLight) o.visible=true; });
       controls.minDistance=260;
-      controls.maxPolarAngle=Math.PI*0.495;
+      controls.maxPolarAngle=Math.PI*0.99;
     }
     function inspectMount(id) {
       if (!isInitialized || appMode !== 'cad') return;
@@ -1524,6 +1518,8 @@
         camera.position.set(0, 210, 1110);
       } else if (view === 'side') {
         camera.position.set(1110, 210, 0);
+      } else if (view === 'bottom') {
+        camera.position.set(0, -1150, 10);
       }
       if(camera.aspect>=1 && camera.aspect<1.58) camera.position.sub(target).multiplyScalar(1.58/camera.aspect).add(target);
       if(camera.aspect<1) {
