@@ -157,12 +157,12 @@
     var flow = group('Holybro_PMW3901',fuselage);
     cad(flow,'PMW3901 cased keep-out','PMW3901_Case',M.sensorBlack);
     cad(flow,'Lens marker - approximate location','PMW3901_LensMarker',M.sensorLens);
-    explode(flow,[0,-139,5],null,[0,90,34]);
+    explode(flow,[0,-139,5],'Holybro PMW3901',[0,90,34],[0,100]);
     var range = group('TF_Luna_Forward',fuselage);
     cad(range,'TF-Luna case and ear tabs','TF_Luna_Case',M.sensorBlack);
     cad(range,'TF-Luna optic -1','TF_Luna_Optic_A',M.sensorLens);
     cad(range,'TF-Luna optic 1','TF_Luna_Optic_B',M.sensorLens);
-    explode(range,[0,-96,91],null,[0,149.5,132]);
+    explode(range,[0,-96,91],'TF-Luna',[0,149.5,132],[-135,55]);
     var cam = group('Front_Camera_Assembly', fuselage);
     cad(cam, 'front_camera_housing', 'Front_Camera_Housing', M.carapace);
     add(cam, 'Front_Camera_Bezel', cyl(12.4, 12.4, 8), M.darkCarbon, [0, 182.1, 122.5], [Math.PI / 2, 0, 0]);
